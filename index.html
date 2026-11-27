@@ -1,14 +1,20 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Order</title>
 <link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://unpkg.com/@dotlottie/player-component@2.7.12/dist/dotlottie-player.mjs" type="module"></script>
 <script src="config.js"></script>
 </head><body>
 <div id="toast-box"></div>
 <div id="modal-root"></div>
-<div id="app"></div>
+<div id="app">
+  <div class="center">
+    <dotlottie-player src="https://lottie.host/8043934a-9997-4121-9843-286a944a9238/9u3rM0F6O5.json" background="transparent" speed="1" style="width:140px;height:140px" loop autoplay></dotlottie-player>
+    <p class="mu">Loading menu...</p>
+  </div>
+</div>
 <script>
 const sb = supabase.createClient(CFG.url, CFG.key);
 const $ = s => document.querySelector(s);
@@ -20,42 +26,56 @@ const T = new URLSearchParams(location.search).get('t');
 const S = {tok:null, branch:'', table:'', menu:[], cats:[], cart:{}, cat:0, tab:'menu', data:null, sheet:false, err:''};
 const view = h => $('#app').innerHTML = h;
 
-/* Custom Alert Helpers */
+/* Lottie Animation URLs */
+const LOTTIE = {
+  scan: 'https://lottie.host/7e021b02-402c-414b-86a0-38e531667093/V7050Y3X3n.json',
+  success: 'https://lottie.host/62426466-9253-4210-8160-7a757653194e/w8w6O41o5s.json',
+  empty: 'https://lottie.host/4816908d-4908-4b02-9a35-086104020266/0532722959.json',
+  bill: 'https://lottie.host/b0d84624-150e-4b3e-8c04-0f42b6a468c8/z77L32826J.json'
+};
+
+function lottieTag(url, size = 110, loop = true) {
+  return `<dotlottie-player src="${url}" background="transparent" speed="1" style="width:${size}px;height:${size}px" ${loop ? 'loop' : ''} autoplay></dotlottie-player>`;
+}
+
+/* Mobile Toast Alert */
 function showToast(title, msg, type = 'info') {
   const box = $('#toast-box');
+  if (box.children.length > 2) box.firstChild.remove();
   const el = document.createElement('div');
-  const icons = { success: '✓', error: '✕', info: '🔔' };
+  const icons = { success: '✓', error: '!', info: '🛒' };
   el.className = `toast ${type}`;
   el.innerHTML = `<div class="toast-ico">${icons[type] || '🔔'}</div>
     <div class="toast-body"><div class="toast-title">${esc(title)}</div><div class="toast-msg">${esc(msg)}</div></div>
     <div class="toast-bar"></div>`;
   box.appendChild(el);
-  setTimeout(() => { el.classList.add('hide'); setTimeout(() => el.remove(), 300); }, 3200);
+  setTimeout(() => { el.classList.add('hide'); setTimeout(() => el.remove(), 280); }, 2800);
 }
 
-function showConfirm({ title, text, icon = '🛎️', type = 'warn', okText = 'Confirm' }) {
+/* Custom Lottie Modal Alert */
+function showModal({ title, text, lottieUrl = LOTTIE.bill, okText = 'Confirm', showCancel = true, loop = true }) {
   return new Promise(resolve => {
     const root = $('#modal-root');
     root.innerHTML = `<div class="modal-backdrop" id="m-bg">
       <div class="modal-card">
-        <div class="modal-ico ${type}">${icon}</div>
+        ${lottieTag(lottieUrl, 105, loop)}
         <div class="modal-title">${esc(title)}</div>
         <div class="modal-text">${esc(text)}</div>
         <div class="modal-actions">
-          <button class="btn g" id="m-cancel">Cancel</button>
-          <button class="btn ${type === 'danger' ? 'danger' : ''}" id="m-ok">${esc(okText)}</button>
+          ${showCancel ? `<button class="btn g" id="m-cancel">Cancel</button>` : ''}
+          <button class="btn" id="m-ok">${esc(okText)}</button>
         </div>
       </div>
     </div>`;
     const close = val => { root.innerHTML = ''; resolve(val); };
-    $('#m-cancel').onclick = () => close(false);
+    if (showCancel) $('#m-cancel').onclick = () => close(false);
     $('#m-ok').onclick = () => close(true);
-    $('#m-bg').onclick = e => { if (e.target.id === 'm-bg') close(false); };
+    $('#m-bg').onclick = e => { if (e.target.id === 'm-bg' && showCancel) close(false); };
   });
 }
 
 async function init() {
-  if (!T) return view('<div class="center"><div style="font-size:48px;margin-bottom:10px">📱</div><h1>Scan the QR code</h1><p class="mu">Please scan the QR code placed on your table to start ordering.</p></div>');
+  if (!T) return view(`<div class="center">${lottieTag(LOTTIE.scan, 150)}<h1>Scan QR Code</h1><p class="mu">Please scan the QR code on your table to view the menu and order.</p></div>`);
   const key = 's:' + T;
   let st = null;
   try { st = JSON.parse(sessionStorage.getItem(key)); } catch (e) {}
@@ -66,7 +86,7 @@ async function init() {
   }
   if (!st) {
     const { data, error } = await sb.rpc('start_session', { p_table: T });
-    if (error || !data) return view('<div class="center"><div style="font-size:48px;margin-bottom:10px">⚠️</div><h1>Invalid QR code</h1><p class="mu">Please ask a staff member for assistance.</p></div>');
+    if (error || !data) return view(`<div class="center"><div style="font-size:48px">⚠️</div><h1>Invalid QR code</h1><p class="mu">Please ask a staff member for assistance.</p></div>`);
     st = { tok: data.session, branch: data.branch, table: data.table };
     try { sessionStorage.setItem(key, JSON.stringify(st)); } catch (e) {}
   }
@@ -80,10 +100,12 @@ async function init() {
   setInterval(poll, 5000);
   poll();
 }
+
 function ended() {
   try { sessionStorage.removeItem('s:' + T); } catch (e) {}
-  view('<div class="center"><div class="ic">✓</div><h1>Thank you! 🙏</h1><p class="mu">This table session has ended. Scan the QR code again to start a new order.</p></div>');
+  view(`<div class="center">${lottieTag(LOTTIE.success, 130, false)}<h1>Thank you! 🙏</h1><p class="mu">This table session has ended. Scan the QR code again to start a new order.</p></div>`);
 }
+
 let last = '';
 async function poll() {
   const { data } = await sb.rpc('my_session', { p_session: S.tok });
@@ -97,29 +119,46 @@ function render() {
   const billing = d.status === 'bill_requested';
   const cnt = Object.values(S.cart).reduce((a, b) => a + b, 0);
   const ctot = Object.entries(S.cart).reduce((a, [id, q]) => a + q * S.menu.find(m => m.id == id).price, 0);
+
   let h = `<div class="wrap">
   <div class="header-bar">
-    <div><b>🍽 ${esc(S.branch)}</b><div class="mu">Table ${esc(S.table)}</div></div>
+    <div>
+      <div class="header-title">🍽 ${esc(S.branch)}</div>
+      <div class="header-sub">Table ${esc(S.table)}</div>
+    </div>
     <span class="badge ${billing ? 'b' : 'r'}">${billing ? 'Bill Requested' : 'Active'}</span>
   </div>
-  <div class="chips"><button class="chip ${S.tab=='menu'?'on':''}" onclick="go('menu')">Menu</button>
-  <button class="chip ${S.tab=='orders'?'on':''}" onclick="go('orders')">My orders (${d.orders.length})</button></div>`;
+  <div class="seg-tabs">
+    <button class="seg-btn ${S.tab=='menu'?'on':''}" onclick="go('menu')">Menu</button>
+    <button class="seg-btn ${S.tab=='orders'?'on':''}" onclick="go('orders')">My orders (${d.orders.length})</button>
+  </div>`;
+
   if (S.tab == 'menu') {
-    if (billing) h += `<div class="card" style="border-color:var(--ac)"><b>🧾 Bill requested</b><div class="mu">New orders are currently paused.</div></div>`;
+    if (billing) h += `<div class="card" style="border-color:var(--ac)"><b>🧾 Bill requested</b><div class="mu">New orders are paused while preparing your bill.</div></div>`;
     h += `<div class="chips"><button class="chip ${S.cat===0?'on':''}" onclick="setCat(0)">All</button>${S.cats.map(c => `<button class="chip ${S.cat===c.id?'on':''}" onclick="setCat(${c.id})">${esc(c.name)}</button>`).join('')}</div>`;
     S.cats.filter(c => S.cat === 0 || S.cat === c.id).forEach((c, ci) => {
       const its = S.menu.filter(m => m.category_id === c.id); if (!its.length) return;
       h += `<h2>${EM[(c.sort || ci + 1) - 1] || '🍽'} ${esc(c.name)}</h2><div class="grid">${its.map(i => {
         const q = S.cart[i.id] || 0;
-        return `<div class="it"><div class="tile">${i.image_url ? `<img src="${esc(i.image_url)}" alt="">` : EM[(c.sort || 1) - 1] || '🍽'}</div>
-        <div class="bd"><b>${esc(i.name)}</b><span class="mu">${esc(i.name_th)}</span><span class="pr">${money(i.price)}</span>
-        ${billing ? '' : `<div class="qty">${q ? `<button onclick="chg(${i.id},-1)">−</button><b>${q}</b><button onclick="chg(${i.id},1)">+</button>` : `<button class="btn sm w" onclick="chg(${i.id},1)">+ Add</button>`}</div>`}</div></div>`;
+        return `<div class="it">
+          <div class="tile">${i.image_url ? `<img src="${esc(i.image_url)}" alt="">` : EM[(c.sort || 1) - 1] || '🍽'}</div>
+          <div class="bd">
+            <div class="it-name">${esc(i.name)}</div>
+            <div class="it-th">${esc(i.name_th)}</div>
+            <div class="it-foot">
+              <div class="pr">${money(i.price)}</div>
+              ${billing ? '' : (q
+                ? `<div class="qty"><button onclick="chg(${i.id},-1)">−</button><b>${q}</b><button onclick="chg(${i.id},1)">+</button></div>`
+                : `<button class="btn sm w" onclick="chg(${i.id},1)">+ Add</button>`)}
+            </div>
+          </div>
+        </div>`;
       }).join('')}</div>`;
     });
     if (cnt && !billing) h += `<div class="bar"><button class="btn" onclick="sheet(true)"><span>🛒 View cart · ${cnt}</span><span>${money(ctot)}</span></button></div>`;
   } else {
-    if (billing) h += `<div class="card" style="text-align:center"><div class="ic">✓</div><b>Bill requested</b><div class="mu">Please wait a moment for our staff member.</div></div>`;
-    if (!d.orders.length) h += `<div class="card" style="text-align:center;padding:30px"><p class="mu">No orders yet. Pick something delicious from the menu!</p></div>`;
+    if (billing) h += `<div class="card" style="text-align:center">${lottieTag(LOTTIE.bill, 100)}<b>Bill requested</b><div class="mu">Please wait a moment for a staff member.</div></div>`;
+    if (!d.orders.length) h += `<div class="card" style="text-align:center;padding:24px">${lottieTag(LOTTIE.empty, 130)}<p class="mu">No orders yet. Pick something delicious from the menu!</p></div>`;
     let sum = 0;
     d.orders.forEach(o => {
       h += `<div class="card"><div class="row"><b>Order #${o.id}</b><span class="badge ${o.status=='serving'?'r':''}">${LBL[o.status]}</span></div>
@@ -129,16 +168,23 @@ function render() {
     if (d.orders.length && !billing) h += `<button class="btn w" onclick="bill()">🧾 Call for the bill</button>`;
   }
   h += '</div>';
+
   if (S.sheet) {
     const ent = Object.entries(S.cart).map(([id, q]) => [S.menu.find(m => m.id == id), q]);
-    h += `<div class="sheet" onclick="if(event.target===this)sheet(false)"><div><div class="row"><h1 style="margin:0">Your cart</h1><button class="btn g sm" onclick="sheet(false)">✕ Close</button></div>
-    ${ent.map(([i, q]) => `<div class="row" style="padding:10px 0;border-bottom:1px solid var(--ln)"><span><b>${esc(i.name)}</b><br><span class="mu">${money(i.price)}</span></span><span class="qty" style="gap:12px;padding:0"><button onclick="chg(${i.id},-1)">−</button><b>${q}</b><button onclick="chg(${i.id},1)">+</button></span></div>`).join('')}
-    <div class="row" style="margin-top:10px"><b>Total</b><span class="tot">${money(ctot)}</span></div>
-    ${S.err ? `<div class="err">${esc(S.err)}</div>` : ''}
-    <button class="btn w" style="margin-top:12px" onclick="place()">Place order 🚀</button></div></div>`;
+    h += `<div class="sheet" onclick="if(event.target===this)sheet(false)"><div>
+      <div class="row" style="margin-bottom:8px"><h1 style="margin:0">Your cart</h1><button class="btn g sm" onclick="sheet(false)">✕ Close</button></div>
+      ${ent.map(([i, q]) => `<div class="row" style="padding:10px 0;border-bottom:1px solid var(--ln)">
+        <div style="flex:1;min-width:0;padding-right:8px"><b>${esc(i.name)}</b><br><span class="mu">${money(i.price)}</span></div>
+        <div class="qty" style="width:105px"><button onclick="chg(${i.id},-1)">−</button><b>${q}</b><button onclick="chg(${i.id},1)">+</button></div>
+      </div>`).join('')}
+      <div class="row" style="margin-top:12px"><b>Total</b><span class="tot">${money(ctot)}</span></div>
+      ${S.err ? `<div class="err">${esc(S.err)}</div>` : ''}
+      <button class="btn w" style="margin-top:12px;padding:13px" onclick="place()">Place order 🚀</button>
+    </div></div>`;
   }
   view(h);
 }
+
 function go(t) { S.tab = t; render(); }
 function setCat(c) { S.cat = c; render(); }
 function sheet(v) { S.sheet = v; S.err = ''; render(); }
@@ -146,10 +192,11 @@ function chg(id, n) {
   const item = S.menu.find(m => m.id == id);
   S.cart[id] = (S.cart[id] || 0) + n;
   if (S.cart[id] <= 0) delete S.cart[id];
-  else if (n > 0 && S.cart[id] === 1 && item) showToast('Added to cart', `${item.name} added.`, 'info');
+  else if (n > 0 && S.cart[id] === 1 && item) showToast('Added to cart', item.name, 'info');
   if (!Object.keys(S.cart).length) S.sheet = false;
   render();
 }
+
 async function place() {
   const items = Object.entries(S.cart).map(([id, qty]) => ({ id: +id, qty }));
   if (!items.length) return;
@@ -160,19 +207,28 @@ async function place() {
     return render();
   }
   S.cart = {}; S.sheet = false; S.tab = 'orders'; last = '';
-  showToast('Order Sent!', 'The kitchen has received your order.', 'success');
   poll();
+  showModal({
+    title: 'Order Placed!',
+    text: 'Your order has been sent to the kitchen.',
+    lottieUrl: LOTTIE.success,
+    okText: 'Awesome',
+    showCancel: false,
+    loop: false
+  });
 }
+
 async function bill() {
-  const ok = await showConfirm({
+  const ok = await showModal({
     title: 'Request the bill?',
     text: 'New orders will be paused once you call for the bill.',
-    icon: '🧾',
-    okText: 'Yes, call bill'
+    lottieUrl: LOTTIE.bill,
+    okText: 'Yes, call bill',
+    showCancel: true
   });
   if (!ok) return;
   await sb.rpc('request_bill', { p_session: S.tok });
-  showToast('Bill Requested', 'A staff member will be with you shortly.', 'success');
+  showToast('Bill Requested', 'Staff will bring your bill shortly.', 'success');
   last = ''; poll();
 }
 init();
