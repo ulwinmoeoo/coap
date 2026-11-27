@@ -272,15 +272,21 @@ async function poll() {
 }
 
 function centerActiveChip(smooth = true) {
-  requestAnimationFrame(() => {
+  const run = () => {
+    const bar = $('.chips');
     const activeChip = $('.chips .chip.on');
-    if (activeChip && typeof activeChip.scrollIntoView === 'function') {
-      activeChip.scrollIntoView({
-        behavior: smooth ? 'smooth' : 'auto',
-        inline: 'center',
-        block: 'nearest'
-      });
-    }
+    if (!bar || !activeChip) return;
+    const targetLeft = activeChip.offsetLeft - (bar.clientWidth - activeChip.offsetWidth) / 2;
+    const maxScroll = Math.max(0, bar.scrollWidth - bar.clientWidth);
+    const clampedLeft = Math.max(0, Math.min(targetLeft, maxScroll));
+    bar.scrollTo({
+      left: clampedLeft,
+      behavior: smooth ? 'smooth' : 'auto'
+    });
+  };
+  requestAnimationFrame(() => {
+    run();
+    setTimeout(run, 60);
   });
 }
 
@@ -448,10 +454,4 @@ async function bill() {
     okText: 'Yes, call bill',
     showCancel: true
   });
-  if (!ok) return;
-  await sb.rpc('request_bill', { p_session: S.tok });
-  showItemToast({ name: 'Bill Requested', sub: 'Staff will bring your bill shortly.', emoji: '🧾' });
-  last = ''; poll();
-}
-init();
-</script></body></html>
+ 
