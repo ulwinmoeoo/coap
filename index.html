@@ -11,7 +11,7 @@
 <div id="modal-root"></div>
 <div id="app">
   <div class="center">
-    <dotlottie-player src="https://lottie.host/8043934a-9997-4121-9843-286a944a9238/9u3rM0F6O5.json" background="transparent" speed="1" style="width:140px;height:140px" loop autoplay></dotlottie-player>
+    <dotlottie-player src="https://lottie.host/8043934a-9997-4121-9843-286a944a9238/9u3rM0F6O5.json" background="transparent" speed="1" style="width:130px;height:130px" loop autoplay></dotlottie-player>
     <p class="mu">Loading menu...</p>
   </div>
 </div>
@@ -26,7 +26,6 @@ const T = new URLSearchParams(location.search).get('t');
 const S = {tok:null, branch:'', table:'', menu:[], cats:[], cart:{}, cat:0, tab:'menu', data:null, sheet:false, err:''};
 const view = h => $('#app').innerHTML = h;
 
-/* Lottie Animation URLs */
 const LOTTIE = {
   scan: 'https://lottie.host/7e021b02-402c-414b-86a0-38e531667093/V7050Y3X3n.json',
   success: 'https://lottie.host/62426466-9253-4210-8160-7a757653194e/w8w6O41o5s.json',
@@ -34,33 +33,45 @@ const LOTTIE = {
   bill: 'https://lottie.host/b0d84624-150e-4b3e-8c04-0f42b6a468c8/z77L32826J.json'
 };
 
-function lottieTag(url, size = 110, loop = true) {
+function lottieTag(url, size = 100, loop = true) {
   return `<dotlottie-player src="${url}" background="transparent" speed="1" style="width:${size}px;height:${size}px" ${loop ? 'loop' : ''} autoplay></dotlottie-player>`;
 }
 
-/* Mobile Toast Alert */
-function showToast(title, msg, type = 'info') {
+/* Item Preview Toast (Like "Papaya Salad - Added to your order - ฿60") */
+function showItemToast({ name, price, img, emoji = '🍽️', sub = 'Added to your order', error = false }) {
   const box = $('#toast-box');
   if (box.children.length > 2) box.firstChild.remove();
   const el = document.createElement('div');
-  const icons = { success: '✓', error: '!', info: '🛒' };
-  el.className = `toast ${type}`;
-  el.innerHTML = `<div class="toast-ico">${icons[type] || '🔔'}</div>
-    <div class="toast-body"><div class="toast-title">${esc(title)}</div><div class="toast-msg">${esc(msg)}</div></div>
-    <div class="toast-bar"></div>`;
+  el.className = `toast-card ${error ? 'error' : ''}`;
+  el.innerHTML = `
+    <div class="toast-thumb">${img ? `<img src="${esc(img)}" alt="">` : esc(emoji)}</div>
+    <div class="toast-info">
+      <div class="toast-title">${esc(name)}</div>
+      <div class="toast-sub">${esc(sub)}</div>
+      ${price !== undefined ? `<div class="toast-price">${money(price)}</div>` : ''}
+    </div>
+    <div class="toast-check">${error ? '!' : '✓'}</div>
+    <div class="toast-bar"></div>
+  `;
   box.appendChild(el);
-  setTimeout(() => { el.classList.add('hide'); setTimeout(() => el.remove(), 280); }, 2800);
+  setTimeout(() => { el.classList.add('hide'); setTimeout(() => el.remove(), 280); }, 2600);
 }
 
-/* Custom Lottie Modal Alert */
-function showModal({ title, text, lottieUrl = LOTTIE.bill, okText = 'Confirm', showCancel = true, loop = true }) {
+/* Summary & Confirmation Modal */
+function showConfirmModal({ title, text, lottieUrl, items = [], total, okText = 'Confirm', showCancel = true, loop = true }) {
   return new Promise(resolve => {
     const root = $('#modal-root');
+    const summaryHtml = items.length ? `
+      <div class="summary-box">
+        ${items.map(x => `<div class="summary-item"><span>${esc(x.qty)}x ${esc(x.name)}</span><b>${money(x.price * x.qty)}</b></div>`).join('')}
+        ${total !== undefined ? `<div class="summary-total"><span class="mu">Total</span><span class="tot">${money(total)}</span></div>` : ''}
+      </div>` : '';
     root.innerHTML = `<div class="modal-backdrop" id="m-bg">
       <div class="modal-card">
-        ${lottieTag(lottieUrl, 105, loop)}
+        ${lottieUrl ? lottieTag(lottieUrl, 96, loop) : ''}
         <div class="modal-title">${esc(title)}</div>
         <div class="modal-text">${esc(text)}</div>
+        ${summaryHtml}
         <div class="modal-actions">
           ${showCancel ? `<button class="btn g" id="m-cancel">Cancel</button>` : ''}
           <button class="btn" id="m-ok">${esc(okText)}</button>
@@ -75,7 +86,7 @@ function showModal({ title, text, lottieUrl = LOTTIE.bill, okText = 'Confirm', s
 }
 
 async function init() {
-  if (!T) return view(`<div class="center">${lottieTag(LOTTIE.scan, 150)}<h1>Scan QR Code</h1><p class="mu">Please scan the QR code on your table to view the menu and order.</p></div>`);
+  if (!T) return view(`<div class="center">${lottieTag(LOTTIE.scan, 140)}<h1>Scan QR Code</h1><p class="mu">Please scan the QR code on your table to start ordering.</p></div>`);
   const key = 's:' + T;
   let st = null;
   try { st = JSON.parse(sessionStorage.getItem(key)); } catch (e) {}
@@ -103,7 +114,7 @@ async function init() {
 
 function ended() {
   try { sessionStorage.removeItem('s:' + T); } catch (e) {}
-  view(`<div class="center">${lottieTag(LOTTIE.success, 130, false)}<h1>Thank you! 🙏</h1><p class="mu">This table session has ended. Scan the QR code again to start a new order.</p></div>`);
+  view(`<div class="center">${lottieTag(LOTTIE.success, 120, false)}<h1>Thank you! 🙏</h1><p class="mu">This table session has ended. Scan the QR code again to start a new order.</p></div>`);
 }
 
 let last = '';
@@ -137,11 +148,12 @@ function render() {
     if (billing) h += `<div class="card" style="border-color:var(--ac)"><b>🧾 Bill requested</b><div class="mu">New orders are paused while preparing your bill.</div></div>`;
     h += `<div class="chips"><button class="chip ${S.cat===0?'on':''}" onclick="setCat(0)">All</button>${S.cats.map(c => `<button class="chip ${S.cat===c.id?'on':''}" onclick="setCat(${c.id})">${esc(c.name)}</button>`).join('')}</div>`;
     S.cats.filter(c => S.cat === 0 || S.cat === c.id).forEach((c, ci) => {
+      const em = EM[(c.sort || ci + 1) - 1] || '🍽';
       const its = S.menu.filter(m => m.category_id === c.id); if (!its.length) return;
-      h += `<h2>${EM[(c.sort || ci + 1) - 1] || '🍽'} ${esc(c.name)}</h2><div class="grid">${its.map(i => {
+      h += `<h2>${em} ${esc(c.name)}</h2><div class="grid">${its.map(i => {
         const q = S.cart[i.id] || 0;
         return `<div class="it">
-          <div class="tile">${i.image_url ? `<img src="${esc(i.image_url)}" alt="">` : EM[(c.sort || 1) - 1] || '🍽'}</div>
+          <div class="tile">${i.image_url ? `<img src="${esc(i.image_url)}" alt="">` : em}</div>
           <div class="bd">
             <div class="it-name">${esc(i.name)}</div>
             <div class="it-th">${esc(i.name_th)}</div>
@@ -157,8 +169,8 @@ function render() {
     });
     if (cnt && !billing) h += `<div class="bar"><button class="btn" onclick="sheet(true)"><span>🛒 View cart · ${cnt}</span><span>${money(ctot)}</span></button></div>`;
   } else {
-    if (billing) h += `<div class="card" style="text-align:center">${lottieTag(LOTTIE.bill, 100)}<b>Bill requested</b><div class="mu">Please wait a moment for a staff member.</div></div>`;
-    if (!d.orders.length) h += `<div class="card" style="text-align:center;padding:24px">${lottieTag(LOTTIE.empty, 130)}<p class="mu">No orders yet. Pick something delicious from the menu!</p></div>`;
+    if (billing) h += `<div class="card" style="text-align:center">${lottieTag(LOTTIE.bill, 96)}<b>Bill requested</b><div class="mu">Please wait a moment for a staff member.</div></div>`;
+    if (!d.orders.length) h += `<div class="card" style="text-align:center;padding:24px">${lottieTag(LOTTIE.empty, 120)}<p class="mu">No orders yet. Pick something delicious from the menu!</p></div>`;
     let sum = 0;
     d.orders.forEach(o => {
       h += `<div class="card"><div class="row"><b>Order #${o.id}</b><span class="badge ${o.status=='serving'?'r':''}">${LBL[o.status]}</span></div>
@@ -188,27 +200,54 @@ function render() {
 function go(t) { S.tab = t; render(); }
 function setCat(c) { S.cat = c; render(); }
 function sheet(v) { S.sheet = v; S.err = ''; render(); }
+
 function chg(id, n) {
   const item = S.menu.find(m => m.id == id);
+  const cat = S.cats.find(c => c.id == item?.category_id);
+  const em = EM[((cat?.sort || 1) - 1)] || '🍽️';
   S.cart[id] = (S.cart[id] || 0) + n;
-  if (S.cart[id] <= 0) delete S.cart[id];
-  else if (n > 0 && S.cart[id] === 1 && item) showToast('Added to cart', item.name, 'info');
+  if (S.cart[id] <= 0) {
+    delete S.cart[id];
+  } else if (n > 0 && item) {
+    showItemToast({
+      name: item.name,
+      price: item.price,
+      img: item.image_url,
+      emoji: em,
+      sub: `Added to your order (${S.cart[id]}x)`
+    });
+  }
   if (!Object.keys(S.cart).length) S.sheet = false;
   render();
 }
 
 async function place() {
-  const items = Object.entries(S.cart).map(([id, qty]) => ({ id: +id, qty }));
-  if (!items.length) return;
-  const { error } = await sb.rpc('place_order', { p_session: S.tok, p_items: items });
+  const entries = Object.entries(S.cart).map(([id, qty]) => {
+    const m = S.menu.find(x => x.id == id);
+    return { id: +id, qty, name: m.name, price: m.price };
+  });
+  if (!entries.length) return;
+  const total = entries.reduce((a, b) => a + b.price * b.qty, 0);
+
+  const ok = await showConfirmModal({
+    title: 'Confirm Your Order?',
+    text: 'Please check your order before submitting.',
+    items: entries,
+    total,
+    okText: 'Confirm Order',
+    showCancel: true
+  });
+  if (!ok) return;
+
+  const { error } = await sb.rpc('place_order', { p_session: S.tok, p_items: entries.map(x => ({ id: x.id, qty: x.qty })) });
   if (error) {
     S.err = 'Could not place the order. Please try again.';
-    showToast('Order Failed', S.err, 'error');
+    showItemToast({ name: 'Order Failed', sub: S.err, emoji: '⚠️', error: true });
     return render();
   }
   S.cart = {}; S.sheet = false; S.tab = 'orders'; last = '';
   poll();
-  showModal({
+  await showConfirmModal({
     title: 'Order Placed!',
     text: 'Your order has been sent to the kitchen.',
     lottieUrl: LOTTIE.success,
@@ -219,7 +258,7 @@ async function place() {
 }
 
 async function bill() {
-  const ok = await showModal({
+  const ok = await showConfirmModal({
     title: 'Request the bill?',
     text: 'New orders will be paused once you call for the bill.',
     lottieUrl: LOTTIE.bill,
@@ -228,7 +267,7 @@ async function bill() {
   });
   if (!ok) return;
   await sb.rpc('request_bill', { p_session: S.tok });
-  showToast('Bill Requested', 'Staff will bring your bill shortly.', 'success');
+  showItemToast({ name: 'Bill Requested', sub: 'Staff will bring your bill shortly.', emoji: '🧾' });
   last = ''; poll();
 }
 init();
