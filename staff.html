@@ -29,40 +29,88 @@ const LOTTIE = {
   done: 'https://lottie.host/3a7b9c1d-5e4f-4a2b-9c8d-1e2f3a4b5c6d/pO0RxNF8cg.lottie'
 };
 
-/* Web Push Notification + Alert Sound */
-function playAlertTone() {
+/* =========================================================
+   RELIABLE SOUND + WEB PUSH NOTIFICATION ENGINE
+   ========================================================= */
+let audioCtx = null;
+function getAudioCtx() {
+  if (!audioCtx) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (Ctx) audioCtx = new Ctx();
+  }
+  if (audioCtx && audioCtx.state === 'suspended') {
+    audioCtx.resume().catch(() => {});
+  }
+  return audioCtx;
+}
+
+function playTone(freq = 784, duration = 0.16, delay = 0) {
   try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    const start = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(587.33, ctx.currentTime);
-    osc.frequency.setValueAtTime(880, ctx.currentTime + 0.12);
-    gain.gain.setValueAtTime(0.12, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
-    osc.connect(gain); gain.connect(ctx.destination);
-    osc.start(); osc.stop(ctx.currentTime + 0.36);
+    osc.frequency.setValueAtTime(freq, start);
+    gain.gain.setValueAtTime(0.001, start);
+    gain.gain.linearRampToValueAtTime(0.25, start + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + duration + 0.02);
   } catch (e) {}
 }
 
-async function requestPushPermission() {
-  if (!('Notification' in window)) return;
-  if (Notification.permission === 'default') {
-    try { await Notification.requestPermission(); } catch (e) {}
+function playAlertSound(kind = 'order') {
+  if (kind === 'bill') {
+    playTone(880, 0.14, 0);
+    playTone(1174.66, 0.16, 0.15);
+    playTone(880, 0.2, 0.32);
+  } else {
+    playTone(659.25, 0.15, 0);
+    playTone(880, 0.22, 0.16);
   }
 }
 
-function sendWebPush(title, body, tag = 'staff-alert') {
-  playAlertTone();
-  if (!('Notification' in window) || Notification.permission !== 'granted') return;
-  const opts = { body, tag, renotify: true };
-  if (navigator.serviceWorker && navigator.serviceWorker.ready) {
-    navigator.serviceWorker.ready.then(reg => reg.showNotification(title, opts)).catch(() => {
-      try { new Notification(title, opts); } catch (e) {}
-    });
-  } else {
-    try { new Notification(title, opts); } catch (e) {}
+document.addEventListener('pointerdown', () => {
+  getAudioCtx();
+}, { passive: true });
+
+async function enableNotiAndSound() {
+  getAudioCtx();
+  playAlertSound('order');
+  if (!('Notification' in window)) {
+    showToast('In-App Alert Ready', 'Sound & toast alerts are active.');
+    render();
+    return;
   }
+  if (Notification.permission === 'default') {
+    try { await Notification.requestPermission(); } catch (e) {}
+  }
+  if (Notification.permission === 'granted') {
+    sendWebPush('🔔 Staff Alerts Enabled', 'You will receive alerts for new orders, bills, cooking & serving.', 'staff-perm', 'order');
+    showToast('Push Enabled', 'Notifications & sound are active.');
+  } else {
+    showToast('Noti Permission Needed', 'Please allow notifications in browser settings.', true);
+  }
+  render();
+}
+
+function sendWebPush(title, body, tag = 'staff-alert', soundKind = 'order') {
+  playAlertSound(soundKind);
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const opts = { body, tag, renotify: true, silent: false };
+  try {
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+      navigator.serviceWorker.ready.then(reg => reg.showNotification(title, opts)).catch(() => {
+        new Notification(title, opts);
+      });
+    } else {
+      new Notification(title, opts);
+    }
+  } catch (e) {}
 }
 
 let firstLoadDone = false;
@@ -81,12 +129,12 @@ function notifyStaffChanges() {
       if (!seenOrderIds.has(o.id)) {
         seenOrderIds.add(o.id);
         seenOrderStatus[o.id] = o.status;
-        sendWebPush('🆕 New Order #' + o.id, `Table ${o.table_label} placed a new order!`, 'k-ord-' + o.id);
+        sendWebPush('🆕 New Order #' + o.id, `Table ${o.table_label} placed a new order!`, 'k-ord-' + o.id, 'order');
         showToast('New Order!', `Table ${o.table_label} · Order #${o.id}`);
       } else if (seenOrderStatus[o.id] !== o.status) {
         seenOrderStatus[o.id] = o.status;
-        if (o.status === 'cooking') sendWebPush('🍳 Cooking Order #' + o.id, `Table ${o.table_label} is now cooking.`, 'k-st-' + o.id);
-        if (o.status === 'serving') sendWebPush('🍽️ Serving Order #' + o.id, `Table ${o.table_label} is ready to serve.`, 'k-st-' + o.id);
+        if (o.status === 'cooking') sendWebPush('🍳 Cooking Order #' + o.id, `Table ${o.table_label} is cooking.`, 'k-st-' + o.id, 'order');
+        if (o.status === 'serving') sendWebPush('🍽️ Serving Order #' + o.id, `Table ${o.table_label} is serving.`, 'k-st-' + o.id, 'order');
       }
     });
   } else {
@@ -101,22 +149,22 @@ function notifyStaffChanges() {
         if (!seenOrderIds.has(o.id)) {
           seenOrderIds.add(o.id);
           seenOrderStatus[o.id] = o.status;
-          sendWebPush('🆕 New Order #' + o.id, `${tbl} placed an order.`, 'a-ord-' + o.id);
+          sendWebPush('🆕 New Order #' + o.id, `${tbl} placed an order.`, 'a-ord-' + o.id, 'order');
           showToast('New Order!', `${tbl} · #${o.id}`);
         } else if (seenOrderStatus[o.id] !== o.status) {
           seenOrderStatus[o.id] = o.status;
           if (o.status === 'cooking' || o.status === 'serving') {
-            sendWebPush(`${o.status === 'serving' ? '🍽️' : '🍳'} Order #${o.id} → ${o.status}`, tbl, 'a-st-' + o.id);
+            sendWebPush(`${o.status === 'serving' ? '🍽️' : '🍳'} Order #${o.id} → ${o.status}`, tbl, 'a-st-' + o.id, 'order');
           }
         }
       });
       if (s.status === 'bill_requested') {
-        if (!firstLoadDone && !seenBillSessions.has(s.id)) {
+        if (!seenBillSessions.has(s.id)) {
           seenBillSessions.add(s.id);
-        } else if (!seenBillSessions.has(s.id)) {
-          seenBillSessions.add(s.id);
-          sendWebPush('🧾 Bill Requested!', `${tbl} asked for the bill.`, 'bill-' + s.id);
-          showToast('Bill Requested!', `${tbl} asked for the bill.`);
+          if (firstLoadDone) {
+            sendWebPush('🧾 Bill Requested!', `${tbl} asked for the bill.`, 'bill-' + s.id, 'bill');
+            showToast('Bill Requested!', `${tbl} asked for the bill.`);
+          }
         }
       }
     });
@@ -184,7 +232,7 @@ function loginView(err) {
   ${err ? `<div class="err">${esc(err)}</div>` : ''}<button class="btn w" style="margin-top:8px" onclick="login()">Sign in</button></div>`);
 }
 async function login() {
-  requestPushPermission();
+  getAudioCtx();
   const { error } = await sb.auth.signInWithPassword({ email: $('#em').value.trim(), password: $('#pw').value });
   if (error) return loginView('Wrong email or password.');
   showToast('Welcome back!', 'Signed in successfully.');
@@ -220,12 +268,11 @@ async function mfaVerify() {
 
 async function start() {
   if (ST.started) return; ST.started = true;
-  requestPushPermission();
   const [b, c] = await Promise.all([sb.from('branches').select('*').order('id'), sb.from('categories').select('*').order('sort')]);
   ST.brs = b.data || []; ST.cats = c.data || [];
   await refresh();
   sb.channel('live').on('postgres_changes', { event: '*', schema: 'public' }, () => refresh()).subscribe();
-  setInterval(refresh, 5000);
+  setInterval(refresh, 3500);
 }
 async function refresh() {
   if (ME.role === 'kitchen') {
@@ -248,8 +295,9 @@ async function loadMenu() {
   ST.menu = data || [];
 }
 function head() {
+  const granted = ('Notification' in window) && Notification.permission === 'granted';
   return `<div class="top"><b>🍽 ${ME.role === 'admin' ? 'Admin' : 'Kitchen · ' + esc((ST.brs.find(x => x.id === ME.branch_id) || {}).name || '')}</b>
-  ${Notification.permission !== 'granted' ? `<button class="btn sm" onclick="requestPushPermission().then(()=>render())">🔔 Enable Push</button>` : ''}
+  <button class="btn ${granted ? 'g' : ''} sm" onclick="enableNotiAndSound()">${granted ? '🔔 Test Noti' : '🔔 Enable Push'}</button>
   <button class="btn g sm" onclick="logout()">Sign out</button></div>`;
 }
 function render() { view(head() + (ME.role === 'kitchen' ? kitchen() : admin())); }
@@ -265,9 +313,10 @@ function kitchen() {
   return `<div class="wrap"><div class="cols">${col('new', '🆕 New', '')}${col('cooking', 'Cooking', LOTTIE.cooking)}${col('serving', 'Serving', LOTTIE.serving)}</div></div>`;
 }
 async function adv(id, st) {
+  getAudioCtx();
   await sb.from('orders').update({ status: st }).eq('id', id);
   seenOrderStatus[id] = st;
-  sendWebPush(st === 'serving' ? `🍽️ Order #${id} Serving` : `🍳 Order #${id} Cooking`, `Order #${id} status updated to ${st}.`, 'adv-' + id);
+  sendWebPush(st === 'serving' ? `🍽️ Order #${id} Serving` : `🍳 Order #${id} Cooking`, `Order #${id} status updated to ${st}.`, 'adv-' + id, 'order');
   showToast('Updated', `Order #${id} → ${st}`);
   refresh();
 }
@@ -309,14 +358,16 @@ function admin() {
   return h + '</div>';
 }
 async function tab(t) {
+  getAudioCtx();
   ST.tab = t;
   if (t === 'menu') await loadMenu();
   if (t === 'qr') { const { data } = await sb.from('tables').select('id,label,token,branches(name)').order('id'); ST.tables = data || []; }
   render();
 }
-function setBr(b) { ST.br = b; render(); }
+function setBr(b) { getAudioCtx(); ST.br = b; render(); }
 
 async function done(id) {
+  getAudioCtx();
   const ok = await showConfirm({
     title: 'Close table session?',
     text: 'Confirm payment received. This will reset the table for the next guests.',
@@ -338,26 +389,4 @@ async function upd(id, patch) {
 }
 
 async function delItem(id) {
-  const ok = await showConfirm({
-    title: 'Delete menu item?',
-    text: 'Are you sure you want to remove this item?',
-    lottieUrl: LOTTIE.bill,
-    fallbackEmoji: '🗑️',
-    danger: true,
-    okText: 'Delete'
-  });
-  if (!ok) return;
-  await sb.from('menu_items').delete().eq('id', id);
-  showToast('Deleted', 'Menu item removed.');
-  await loadMenu(); render();
-}
-
-async function addItem() {
-  const n = $('#an').value.trim(), p = +$('#ap').value;
-  if (!n || !p) return showToast('Missing Info', 'Enter both name and price.', true);
-  await sb.from('menu_items').insert({ category_id: +$('#ac').value, name: n, name_th: $('#at').value.trim() || null, price: p, image_url: $('#ai').value.trim() || null });
-  showToast('Added', `${n} added to menu.`);
-  await loadMenu(); render();
-}
-boot();
-</script></body></html>
+ 
