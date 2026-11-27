@@ -28,19 +28,25 @@ const T = new URLSearchParams(location.search).get('t');
 const S = {tok:null, branch:'', table:'', menu:[], cats:[], cart:{}, cat:0, tab:'menu', data:null, sheet:false, err:''};
 const view = h => $('#app').innerHTML = h;
 
-/* Your Chosen LottieFiles Animations */
+/* LottieFiles Animations */
 const LOTTIE = {
   cooking: 'https://lottie.host/b41e5f7c-b39d-4c89-993a-2b1be5673788/LBghcwNCFv.lottie',
   serving: 'https://lottie.host/81e2c5aa-7a75-4703-b811-1eb7dbba0350/YPrU0xF0Px.lottie',
-  bill: 'https://lottie.host/d8f5d6b7-1f8e-4821-8b2f-27c0794d4822/5RGXk9GFvC.lottie'
+  bill: 'https://lottie.host/d8f5d6b7-1f8e-4821-8b2f-27c0794d4822/5RGXk9GFvC.lottie',
+  done: 'https://lottie.host/3a7b9c1d-5e4f-4a2b-9c8d-1e2f3a4b5c6d/pO0RxNF8cg.lottie',
+  thankYou: 'https://lottie.host/9f8e7d6c-5b4a-4321-8fed-cba987654321/pNRf1iVP7Y.lottie'
 };
 
-function lottieBox(url, size = 96) {
-  return `<div class="lottie-wrap"><dotlottie-player src="${url}" background="transparent" speed="1" style="width:${size}px;height:${size}px" loop autoplay></dotlottie-player></div>`;
+function lottieBox(url, size = 104, fallbackEmoji = '✨') {
+  return `<div class="lottie-wrap" style="width:${size + 18}px;height:${size + 18}px">
+    <dotlottie-player src="${url}" background="transparent" speed="1" style="width:${size}px;height:${size}px" loop autoplay
+      onerror="this.outerHTML='<div style=font-size:44px>${fallbackEmoji}</div>'"></dotlottie-player>
+  </div>`;
 }
 
-function lottieMini(url, size = 30) {
-  return `<dotlottie-player src="${url}" background="transparent" speed="1" style="width:${size}px;height:${size}px" loop autoplay></dotlottie-player>`;
+function lottieMini(url, size = 30, fallbackEmoji = '🍳') {
+  return `<dotlottie-player src="${url}" background="transparent" speed="1" style="width:${size}px;height:${size}px" loop autoplay
+    onerror="this.outerHTML='<span style=font-size:18px>${fallbackEmoji}</span>'"></dotlottie-player>`;
 }
 
 /* Fly Item into "My orders" Tab Animation */
@@ -98,7 +104,7 @@ function showItemToast({ name, price, img, emoji = '🍽️', sub = 'Added to yo
 }
 
 /* Summary & Confirmation Modal */
-function showConfirmModal({ title, text, lottieUrl, items = [], total, okText = 'Confirm', showCancel = true }) {
+function showConfirmModal({ title, text, lottieUrl, fallbackEmoji = '🎉', items = [], total, okText = 'Confirm', showCancel = true }) {
   return new Promise(resolve => {
     const root = $('#modal-root');
     const summaryHtml = items.length ? `
@@ -108,7 +114,7 @@ function showConfirmModal({ title, text, lottieUrl, items = [], total, okText = 
       </div>` : '';
     root.innerHTML = `<div class="modal-backdrop" id="m-bg">
       <div class="modal-card">
-        ${lottieUrl ? lottieBox(lottieUrl, 96) : ''}
+        ${lottieUrl ? lottieBox(lottieUrl, 96, fallbackEmoji) : ''}
         <div class="modal-title">${esc(title)}</div>
         <div class="modal-text">${esc(text)}</div>
         ${summaryHtml}
@@ -154,7 +160,7 @@ async function init() {
 
 function ended() {
   try { sessionStorage.removeItem('s:' + T); } catch (e) {}
-  view(`<div class="center">${lottieBox(LOTTIE.serving, 96)}<h1>Thank you! 🙏</h1><p class="mu">This table session has ended. Scan the QR code again to start a new order.</p></div>`);
+  view(`<div class="center">${lottieBox(LOTTIE.thankYou, 128, '🎊')}<h1>Thank you! 🙏</h1><p class="mu">This table session has ended. Scan the QR code again to start a new order.</p></div>`);
 }
 
 let last = '';
@@ -209,8 +215,8 @@ function render() {
     });
     if (cnt && !billing) h += `<div class="bar"><button class="btn" onclick="sheet(true)"><span>🛒 View cart · ${cnt}</span><span>${money(ctot)}</span></button></div>`;
   } else {
-    if (billing) h += `<div class="card" style="text-align:center">${lottieBox(LOTTIE.bill, 96)}<b>Bill requested</b><div class="mu" style="margin-top:4px">Please wait a moment for a staff member.</div></div>`;
-    if (!d.orders.length) h += `<div class="card" style="text-align:center;padding:24px">${lottieBox(LOTTIE.cooking, 96)}<p class="mu">No orders yet. Pick something delicious from the menu!</p></div>`;
+    if (billing) h += `<div class="card" style="text-align:center">${lottieBox(LOTTIE.bill, 96, '🧾')}<b>Bill requested</b><div class="mu" style="margin-top:4px">Please wait a moment for a staff member.</div></div>`;
+    if (!d.orders.length) h += `<div class="card" style="text-align:center;padding:24px">${lottieBox(LOTTIE.cooking, 96, '🍳')}<p class="mu">No orders yet. Pick something delicious from the menu!</p></div>`;
     let sum = 0;
     d.orders.forEach(o => {
       const isServing = o.status === 'serving';
@@ -219,7 +225,7 @@ function render() {
         <div class="order-head">
           <b>Order #${o.id}</b>
           <div class="order-status-pill">
-            <div class="order-lottie-mini ${isServing ? 'serving' : ''}">${lottieMini(animUrl, 30)}</div>
+            <div class="order-lottie-mini ${isServing ? 'serving' : ''}">${lottieMini(animUrl, 30, isServing ? '🍽️' : '🍳')}</div>
             <span class="badge ${isServing ? 'r' : ''}" style="background:transparent;padding:0">${LBL[o.status]}</span>
           </div>
         </div>
@@ -286,6 +292,7 @@ async function place() {
     title: 'Confirm Your Order?',
     text: 'Please check your order before submitting.',
     lottieUrl: LOTTIE.cooking,
+    fallbackEmoji: '🍳',
     items: entries,
     total,
     okText: 'Confirm Order',
@@ -304,7 +311,8 @@ async function place() {
   await showConfirmModal({
     title: 'Order Sent to Kitchen!',
     text: 'Our chefs are preparing your food now.',
-    lottieUrl: LOTTIE.cooking,
+    lottieUrl: LOTTIE.done,
+    fallbackEmoji: '✅',
     okText: 'Awesome',
     showCancel: false
   });
@@ -315,6 +323,7 @@ async function bill() {
     title: 'Request the bill?',
     text: 'New orders will be paused once you call for the bill.',
     lottieUrl: LOTTIE.bill,
+    fallbackEmoji: '🧾',
     okText: 'Yes, call bill',
     showCancel: true
   });
