@@ -1,9 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Staff</title>
 <link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://unpkg.com/@dotlottie/player-component@2.7.12/dist/dotlottie-player.mjs" type="module"></script>
 <script src="config.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 </head><body>
@@ -21,30 +22,35 @@ const NEXT = { new: 'cooking', cooking: 'serving' };
 const BTN = { new: 'Start cooking', cooking: 'Mark serving' };
 let ME = null, ST = { tab: 'live', br: 0, sess: [], orders: [], menu: [], cats: [], brs: [], fid: null, started: false };
 
-/* Custom Alert Helpers */
+const LOTTIE = {
+  success: 'https://lottie.host/62426466-9253-4210-8160-7a757653194e/w8w6O41o5s.json',
+  warn: 'https://lottie.host/b0d84624-150e-4b3e-8c04-0f42b6a468c8/z77L32826J.json'
+};
+
 function showToast(title, msg, type = 'info') {
   const box = $('#toast-box');
+  if (box.children.length > 2) box.firstChild.remove();
   const el = document.createElement('div');
-  const icons = { success: '✓', error: '✕', info: '🔔' };
+  const icons = { success: '✓', error: '!', info: '🔔' };
   el.className = `toast ${type}`;
   el.innerHTML = `<div class="toast-ico">${icons[type] || '🔔'}</div>
     <div class="toast-body"><div class="toast-title">${esc(title)}</div><div class="toast-msg">${esc(msg)}</div></div>
     <div class="toast-bar"></div>`;
   box.appendChild(el);
-  setTimeout(() => { el.classList.add('hide'); setTimeout(() => el.remove(), 300); }, 3200);
+  setTimeout(() => { el.classList.add('hide'); setTimeout(() => el.remove(), 280); }, 2800);
 }
 
-function showConfirm({ title, text, icon = '⚠️', type = 'warn', okText = 'Confirm' }) {
+function showConfirm({ title, text, lottieUrl = LOTTIE.warn, danger = false, okText = 'Confirm' }) {
   return new Promise(resolve => {
     const root = $('#modal-root');
     root.innerHTML = `<div class="modal-backdrop" id="m-bg">
       <div class="modal-card">
-        <div class="modal-ico ${type}">${icon}</div>
+        <dotlottie-player src="${lottieUrl}" background="transparent" speed="1" style="width:95px;height:95px" loop autoplay></dotlottie-player>
         <div class="modal-title">${esc(title)}</div>
         <div class="modal-text">${esc(text)}</div>
         <div class="modal-actions">
           <button class="btn g" id="m-cancel">Cancel</button>
-          <button class="btn ${type === 'danger' ? 'danger' : 'ok'}" id="m-ok">${esc(okText)}</button>
+          <button class="btn ${danger ? 'danger' : 'ok'}" id="m-ok">${esc(okText)}</button>
         </div>
       </div>
     </div>`;
@@ -134,7 +140,7 @@ async function loadMenu() {
   ST.menu = data || [];
 }
 function head() {
-  return `<div class="top"><b>🍽 ${ME.role === 'admin' ? 'Admin Dashboard' : 'Kitchen · ' + esc((ST.brs.find(x => x.id === ME.branch_id) || {}).name || '')}</b>
+  return `<div class="top"><b>🍽 ${ME.role === 'admin' ? 'Admin' : 'Kitchen · ' + esc((ST.brs.find(x => x.id === ME.branch_id) || {}).name || '')}</b>
   <button class="btn g sm" onclick="logout()">Sign out</button></div>`;
 }
 function render() { view(head() + (ME.role === 'kitchen' ? kitchen() : admin())); }
@@ -151,7 +157,7 @@ function kitchen() {
 }
 async function adv(id, st) {
   await sb.from('orders').update({ status: st }).eq('id', id);
-  showToast('Status Updated', `Order #${id} marked as ${st}.`, 'success');
+  showToast('Updated', `Order #${id} → ${st}`, 'success');
   refresh();
 }
 
@@ -202,30 +208,29 @@ function setBr(b) { ST.br = b; render(); }
 async function done(id) {
   const ok = await showConfirm({
     title: 'Close table session?',
-    text: 'Confirm that payment has been received. This will reset the table for the next guests.',
-    icon: '💰',
-    type: 'success',
+    text: 'Confirm payment received. This will reset the table for the next guests.',
+    lottieUrl: LOTTIE.success,
     okText: 'Confirm Paid'
   });
   if (!ok) return;
   const { error } = await sb.rpc('close_session', { p_session_id: id });
   if (error) return showToast('Error', error.message, 'error');
-  showToast('Session Closed', 'Table is now ready for new guests.', 'success');
+  showToast('Session Closed', 'Table is now ready.', 'success');
   refresh();
 }
 
 async function upd(id, patch) {
   await sb.from('menu_items').update(patch).eq('id', id);
-  showToast('Updated', 'Menu item saved.', 'success');
+  showToast('Saved', 'Menu item updated.', 'success');
   await loadMenu(); render();
 }
 
 async function delItem(id) {
   const ok = await showConfirm({
     title: 'Delete menu item?',
-    text: 'Are you sure you want to remove this item from the menu?',
-    icon: '🗑️',
-    type: 'danger',
+    text: 'Are you sure you want to remove this item?',
+    lottieUrl: LOTTIE.warn,
+    danger: true,
     okText: 'Delete'
   });
   if (!ok) return;
@@ -236,9 +241,9 @@ async function delItem(id) {
 
 async function addItem() {
   const n = $('#an').value.trim(), p = +$('#ap').value;
-  if (!n || !p) return showToast('Missing Info', 'Please enter both item name and price.', 'error');
+  if (!n || !p) return showToast('Missing Info', 'Enter both name and price.', 'error');
   await sb.from('menu_items').insert({ category_id: +$('#ac').value, name: n, name_th: $('#at').value.trim() || null, price: p, image_url: $('#ai').value.trim() || null });
-  showToast('Item Added', `${n} added to menu.`, 'success');
+  showToast('Added', `${n} added to menu.`, 'success');
   await loadMenu(); render();
 }
 boot();
