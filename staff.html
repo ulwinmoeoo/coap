@@ -26,29 +26,30 @@ const NEXT = { new: 'cooking', cooking: 'serving' };
 const BTN = { new: 'Start cooking', cooking: 'Mark serving' };
 let ME = null, ST = { tab: 'live', br: 0, sess: [], orders: [], menu: [], cats: [], brs: [], fid: null, started: false };
 
+function withTimeout(promise, ms = 6000, label = 'Connection timed out') {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error(label)), ms))
+  ]);
+}
+
 function showFatalError(msg) {
   view(`<div class="center">
     <div style="font-size:40px;margin-bottom:8px">⚠️</div>
-    <h1>Startup Error</h1>
+    <h1>Staff Portal Error</h1>
     <p class="err" style="word-break:break-word">${esc(msg)}</p>
-    <p class="mu">Check that <b>config.js</b> exists in the same folder and has valid Supabase URL & Key.</p>
+    <p class="mu">Check your internet connection, config.js, or Supabase permissions.</p>
     <button class="btn w" onclick="location.reload()">Reload</button>
   </div>`);
 }
 
-window.addEventListener('error', e => {
-  showFatalError(e.message || 'Script error occurred');
-});
-window.addEventListener('unhandledrejection', e => {
-  showFatalError(e.reason?.message || String(e.reason || 'Promise error'));
-});
-
 if (!window.supabase || !window.CFG || !CFG.url || !CFG.key) {
   showFatalError('Missing Supabase SDK or config.js (CFG.url / CFG.key).');
-  throw new Error('Missing Supabase SDK or config.js');
 }
 
-const sb = supabase.createClient(CFG.url, CFG.key);
+const sb = (window.supabase && window.CFG && CFG.url && CFG.key)
+  ? supabase.createClient(CFG.url, CFG.key)
+  : null;
 
 const LOTTIE = {
   cooking: 'https://lottie.host/b41e5f7c-b39d-4c89-993a-2b1be5673788/LBghcwNCFv.lottie',
@@ -206,6 +207,7 @@ function notifyStaffChanges() {
 
 function showToast(title, msg, error = false) {
   const box = $('#toast-box');
+  if (!box) return;
   if (box.children.length > 2) box.firstChild.remove();
   const el = document.createElement('div');
   el.className = `toast-card ${error ? 'error' : ''}`;
@@ -222,7 +224,7 @@ function showToast(title, msg, error = false) {
   setTimeout(() => { el.classList.add('hide'); setTimeout(() => el.remove(), 280); }, 2600);
 }
 
-function showConfirm({ title, text, lottieUrl = LOTTIE.done, fallbackEmoji = '✅', danger = false, okText = 'Confirm' }) {
+function showConfirm({ title, text, lottieUrl = LOTTIE.done, fallbackEmoji = '✅', danger = false, okText = 'Confirm', showCancel = true }) {
   return new Promise(resolve => {
     const root = $('#modal-root');
     root.innerHTML = `<div class="modal-backdrop" id="m-bg">
@@ -234,7 +236,7 @@ function showConfirm({ title, text, lottieUrl = LOTTIE.done, fallbackEmoji = '�
         <div class="modal-title">${esc(title)}</div>
         <div class="modal-text">${esc(text)}</div>
         <div class="modal-actions">
-          <button class="btn g" id="m-cancel">Cancel</button>
+          ${showCancel ? `<button class="btn g" id="m-cancel">Cancel</button>` : ''}
           <button class="btn ${danger ? 'danger' : 'ok'}" id="m-ok">${esc(okText)}</button>
         </div>
       </div>
@@ -247,23 +249,33 @@ function showConfirm({ title, text, lottieUrl = LOTTIE.done, fallbackEmoji = '�
 }
 
 async function boot() {
+  if (!sb) return;
   try {
-    const { data: { session }, error: sErr } = await sb.auth.getSession();
+    const { data: { session }, error: sErr } = await withTimeout(sb.auth.getSession(), 6000, 'Auth session timed out');
     if (sErr) return showFatalError(sErr.message);
     if (!session) return loginView();
-    const { data: me, error: mErr } = await sb.from('staff').select('*').eq('user_id', session.user.id).maybeSingle();
+    const { data: me, error: mErr } = await withTimeout(
+      sb.from('staff').select('*').eq('user_id', session.user.id).maybeSingle(),
+      6000,
+      'Loading staff profile timed out'
+    );
     if (mErr) return showFatalError(mErr.message);
     if (!me) return view(`<div class="center"><h1>No access</h1><p class="mu">This account is not registered as staff.</p><button class="btn g" onclick="logout()">Sign out</button></div>`);
     ME = me;
     if (me.role === 'admin') {
-      const { data: a } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+      const { data: a } = await withTimeout(sb.auth.mfa.getAuthenticatorAssuranceLevel(), 6000, '2FA check timed out');
       if (a && a.currentLevel !== 'aal2') return mfaView();
     }
     start();
   } catch (err) {
-    showFatalError(err?.message || String(err));
+    if (!ME) {
+      loginView('Connection slow or failed: ' + (err?.message || 'Timeout'));
+    } else {
+      showFatalError(err?.message || String(err));
+    }
   }
 }
+
 function loginView(err) {
   view(`<div class="center"><div style="font-size:40px;margin-bottom:8px">🔐</div><h1>Staff login</h1><input id="em" class="in" type="email" placeholder="Email" autocomplete="username">
   <input id="pw" class="in" type="password" placeholder="Password" autocomplete="current-password">
@@ -271,12 +283,16 @@ function loginView(err) {
 }
 async function login() {
   getAudioCtx();
-  const { error } = await sb.auth.signInWithPassword({ email: $('#em').value.trim(), password: $('#pw').value });
+  const { error } = await withTimeout(
+    sb.auth.signInWithPassword({ email: $('#em').value.trim(), password: $('#pw').value }),
+    8000,
+    'Sign in timed out'
+  );
   if (error) return loginView('Wrong email or password.');
   showToast('Welcome back!', 'Signed in successfully.');
   boot();
 }
-async function logout() { await sb.auth.signOut(); location.reload(); }
+async function logout() { if (sb) await sb.auth.signOut().catch(() => {}); location.reload(); }
 
 async function mfaView(err) {
   const { data: f } = await sb.auth.mfa.listFactors();
@@ -313,20 +329,28 @@ async function start() {
   setInterval(refresh, 3500);
 }
 async function refresh() {
-  if (ME.role === 'kitchen') {
-    const since = new Date(Date.now() - 12 * 3600e3).toISOString();
-    const { data } = await sb.from('orders').select('id,table_label,status,created_at,order_items(name,qty)')
-      .eq('branch_id', ME.branch_id).gte('created_at', since).order('created_at');
-    ST.orders = data || [];
-  } else {
-    const { data } = await sb.from('sessions')
-      .select('id,status,opened_at,tables(label,branch_id,branches(name)),orders(id,status,created_at,order_items(name,price,qty))')
-      .neq('status', 'closed').order('opened_at');
-    ST.sess = data || [];
-    if (ST.tab === 'menu' && !document.activeElement?.closest('.ar,#addf')) await loadMenu();
-  }
-  notifyStaffChanges();
-  if (!document.activeElement?.closest('.in,.ar')) render();
+  try {
+    if (ME.role === 'kitchen') {
+      const since = new Date(Date.now() - 12 * 3600e3).toISOString();
+      const { data } = await withTimeout(
+        sb.from('orders').select('id,table_label,status,created_at,order_items(name,qty)')
+          .eq('branch_id', ME.branch_id).gte('created_at', since).order('created_at'),
+        6000
+      );
+      ST.orders = data || [];
+    } else {
+      const { data } = await withTimeout(
+        sb.from('sessions')
+          .select('id,status,opened_at,tables(label,branch_id,branches(name)),orders(id,status,created_at,order_items(name,price,qty))')
+          .neq('status', 'closed').order('opened_at'),
+        6000
+      );
+      ST.sess = data || [];
+      if (ST.tab === 'menu' && !document.activeElement?.closest('.ar,#addf')) await loadMenu();
+    }
+    notifyStaffChanges();
+    if (!document.activeElement?.closest('.in,.ar')) render();
+  } catch (e) {}
 }
 async function loadMenu() {
   const { data } = await sb.from('menu_items').select('*').order('id');
@@ -381,9 +405,4 @@ function admin() {
       return `<div class="card" style="text-align:center"><img src="${q.createDataURL(6, 2)}" alt="QR" style="width:100%;max-width:200px;image-rendering:pixelated"><br><b>${esc(t.branches.name)} · Table ${esc(t.label)}</b></div>`;
     }).join('')}</div>`;
   } else {
-    h += `<div class="card" id="addf"><b>➕ Add new menu item</b><select id="ac" class="in">${ST.cats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
-    <input id="an" class="in" placeholder="Name"><input id="at" class="in" placeholder="Thai name"><input id="ap" class="in" type="number" placeholder="Price (฿)">
-    <input id="ai" class="in" placeholder="Photo URL (optional)"><button class="btn w" style="margin-top:6px" onclick="addItem()">Add Item</button></div>`;
-    ST.cats.forEach(c => {
-      const l = ST.menu.filter(m => m.category_id === c.id); if (!l.length) return;
-      h += `<h2>${esc(c.name)}</h2><div class="card" style="padding:4px 14px">${l.map(i => `<div class="ar">
+    h += `<div class="card" id="addf"><b>➕ Add new menu item</b><select id="ac" class="in">${ST.cats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</
