@@ -76,7 +76,6 @@ function playNotiSound() {
   playBeep(987.77, 0.22, 0.15);
 }
 
-// Unlock audio on any first tap/click anywhere
 document.addEventListener('pointerdown', () => {
   getAudioCtx();
 }, { passive: true });
@@ -272,6 +271,19 @@ async function poll() {
   if (j !== last) { last = j; S.data = data; render(); }
 }
 
+function centerActiveChip(smooth = true) {
+  requestAnimationFrame(() => {
+    const activeChip = $('.chips .chip.on');
+    if (activeChip && typeof activeChip.scrollIntoView === 'function') {
+      activeChip.scrollIntoView({
+        behavior: smooth ? 'smooth' : 'auto',
+        inline: 'center',
+        block: 'nearest'
+      });
+    }
+  });
+}
+
 function render() {
   const d = S.data || { status: 'open', orders: [] };
   const billing = d.status === 'bill_requested';
@@ -356,10 +368,11 @@ function render() {
     </div></div>`;
   }
   view(h);
+  if (S.tab === 'menu') centerActiveChip(true);
 }
 
 function go(t) { getAudioCtx(); S.tab = t; render(); }
-function setCat(c) { getAudioCtx(); S.cat = c; render(); }
+function setCat(c) { getAudioCtx(); S.cat = c; render(); centerActiveChip(true); }
 function sheet(v) { getAudioCtx(); S.sheet = v; S.err = ''; render(); }
 
 function chg(id, n, btnEl) {
