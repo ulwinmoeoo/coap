@@ -25,7 +25,8 @@ let ME = null, ST = { tab: 'live', br: 0, sess: [], orders: [], menu: [], cats: 
 const LOTTIE = {
   cooking: 'https://lottie.host/b41e5f7c-b39d-4c89-993a-2b1be5673788/LBghcwNCFv.lottie',
   serving: 'https://lottie.host/81e2c5aa-7a75-4703-b811-1eb7dbba0350/YPrU0xF0Px.lottie',
-  bill: 'https://lottie.host/d8f5d6b7-1f8e-4821-8b2f-27c0794d4822/5RGXk9GFvC.lottie'
+  bill: 'https://lottie.host/d8f5d6b7-1f8e-4821-8b2f-27c0794d4822/5RGXk9GFvC.lottie',
+  done: 'https://lottie.host/3a7b9c1d-5e4f-4a2b-9c8d-1e2f3a4b5c6d/pO0RxNF8cg.lottie'
 };
 
 function showToast(title, msg, error = false) {
@@ -46,12 +47,15 @@ function showToast(title, msg, error = false) {
   setTimeout(() => { el.classList.add('hide'); setTimeout(() => el.remove(), 280); }, 2600);
 }
 
-function showConfirm({ title, text, lottieUrl = LOTTIE.bill, danger = false, okText = 'Confirm' }) {
+function showConfirm({ title, text, lottieUrl = LOTTIE.done, fallbackEmoji = '✅', danger = false, okText = 'Confirm' }) {
   return new Promise(resolve => {
     const root = $('#modal-root');
     root.innerHTML = `<div class="modal-backdrop" id="m-bg">
       <div class="modal-card">
-        <div class="lottie-wrap"><dotlottie-player src="${lottieUrl}" background="transparent" speed="1" style="width:92px;height:92px" loop autoplay></dotlottie-player></div>
+        <div class="lottie-wrap" style="width:114px;height:114px">
+          <dotlottie-player src="${lottieUrl}" background="transparent" speed="1" style="width:96px;height:96px" loop autoplay
+            onerror="this.outerHTML='<div style=font-size:44px>${fallbackEmoji}</div>'"></dotlottie-player>
+        </div>
         <div class="modal-title">${esc(title)}</div>
         <div class="modal-text">${esc(text)}</div>
         <div class="modal-actions">
@@ -215,7 +219,8 @@ async function done(id) {
   const ok = await showConfirm({
     title: 'Close table session?',
     text: 'Confirm payment received. This will reset the table for the next guests.',
-    lottieUrl: LOTTIE.bill,
+    lottieUrl: LOTTIE.done,
+    fallbackEmoji: '✅',
     okText: 'Confirm Paid'
   });
   if (!ok) return;
@@ -236,6 +241,7 @@ async function delItem(id) {
     title: 'Delete menu item?',
     text: 'Are you sure you want to remove this item?',
     lottieUrl: LOTTIE.bill,
+    fallbackEmoji: '🗑️',
     danger: true,
     okText: 'Delete'
   });
