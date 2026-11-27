@@ -44,33 +44,35 @@ function getAudioCtx() {
   return audioCtx;
 }
 
-function playTone(freq = 784, duration = 0.16, delay = 0) {
+function playTone(freq = 784, duration = 0.16, delay = 0, type = 'triangle', peak = 0.28) {
   try {
     const ctx = getAudioCtx();
     if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     const start = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = 'triangle';
+    osc.type = type;
     osc.frequency.setValueAtTime(freq, start);
     gain.gain.setValueAtTime(0.001, start);
-    gain.gain.linearRampToValueAtTime(0.25, start + 0.02);
+    gain.gain.linearRampToValueAtTime(peak, start + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(start);
-    osc.stop(start + duration + 0.02);
+    osc.stop(start + duration + 0.03);
   } catch (e) {}
 }
 
 function playAlertSound(kind = 'order') {
   if (kind === 'bill') {
-    playTone(880, 0.14, 0);
-    playTone(1174.66, 0.16, 0.15);
-    playTone(880, 0.2, 0.32);
+    // Distinct 3-note bill alert chime
+    playTone(987.77, 0.15, 0, 'sine', 0.32);
+    playTone(1318.51, 0.16, 0.16, 'sine', 0.32);
+    playTone(1567.98, 0.26, 0.33, 'triangle', 0.3);
   } else {
-    playTone(659.25, 0.15, 0);
-    playTone(880, 0.22, 0.16);
+    playTone(659.25, 0.15, 0, 'triangle', 0.25);
+    playTone(880, 0.22, 0.16, 'triangle', 0.25);
   }
 }
 
@@ -80,7 +82,7 @@ document.addEventListener('pointerdown', () => {
 
 async function enableNotiAndSound() {
   getAudioCtx();
-  playAlertSound('order');
+  playAlertSound('bill');
   if (!('Notification' in window)) {
     showToast('In-App Alert Ready', 'Sound & toast alerts are active.');
     render();
@@ -158,14 +160,17 @@ function notifyStaffChanges() {
           }
         }
       });
+
       if (s.status === 'bill_requested') {
-        if (!seenBillSessions.has(s.id)) {
+        if (!firstLoadDone) {
           seenBillSessions.add(s.id);
-          if (firstLoadDone) {
-            sendWebPush('🧾 Bill Requested!', `${tbl} asked for the bill.`, 'bill-' + s.id, 'bill');
-            showToast('Bill Requested!', `${tbl} asked for the bill.`);
-          }
+        } else if (!seenBillSessions.has(s.id)) {
+          seenBillSessions.add(s.id);
+          sendWebPush('🧾 Bill Requested!', `${tbl} asked for the bill.`, 'bill-' + s.id, 'bill');
+          showToast('Bill Requested!', `${tbl} asked for the bill.`);
         }
+      } else {
+        seenBillSessions.delete(s.id);
       }
     });
   }
@@ -377,16 +382,4 @@ async function done(id) {
   });
   if (!ok) return;
   const { error } = await sb.rpc('close_session', { p_session_id: id });
-  if (error) return showToast('Error', error.message, true);
-  showToast('Session Closed', 'Table is now ready.');
-  refresh();
-}
-
-async function upd(id, patch) {
-  await sb.from('menu_items').update(patch).eq('id', id);
-  showToast('Saved', 'Menu item updated.');
-  await loadMenu(); render();
-}
-
-async function delItem(id) {
- 
+  if (error) return showTo
