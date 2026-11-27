@@ -25,6 +25,13 @@ const T = new URLSearchParams(location.search).get('t');
 const S = {tok:null, branch:'', table:'', menu:[], cats:[], cart:{}, cat:0, tab:'menu', data:null, sheet:false, err:''};
 const view = h => { const el = $('#app'); if (el) el.innerHTML = h; };
 
+function withTimeout(promise, ms = 6000, label = 'Request timed out') {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error(label)), ms))
+  ]);
+}
+
 function showBootError(msg) {
   view(`<div class="center">
     <div style="font-size:42px;margin-bottom:8px">🍽️</div>
@@ -37,10 +44,11 @@ function showBootError(msg) {
 
 if (!window.supabase || !window.CFG || !CFG.url || !CFG.key) {
   showBootError('Missing config.js or Supabase configuration.');
-  throw new Error('Missing config.js or Supabase configuration.');
 }
 
-const sb = supabase.createClient(CFG.url, CFG.key);
+const sb = (window.supabase && window.CFG && CFG.url && CFG.key)
+  ? supabase.createClient(CFG.url, CFG.key)
+  : null;
 
 const LOTTIE = {
   question: 'https://lottie.host/7c2e4a9b-8d3f-4b1a-9e6c-5d2f1a8b4c3e/ESUC7y16es.lottie',
@@ -178,6 +186,7 @@ function flyToMyOrders(sourceEl, item, emoji) {
 
 function showItemToast({ name, price, img, emoji = '🍽️', sub = 'Added to your order', error = false }) {
   const box = $('#toast-box');
+  if (!box) return;
   if (box.children.length > 2) box.firstChild.remove();
   const el = document.createElement('div');
   el.className = `toast-card ${error ? 'error' : ''}`;
@@ -223,6 +232,7 @@ function showConfirmModal({ title, text, lottieUrl, fallbackEmoji = '❓', items
 }
 
 async function init() {
+  if (!sb) return;
   try {
     if (!T) {
       return view(`<div class="center"><div style="font-size:48px;margin-bottom:8px">📱</div><h1>Scan QR Code</h1><p class="mu">Please scan the QR code on your table to start ordering.</p></div>`);
@@ -231,12 +241,12 @@ async function init() {
     let st = null;
     try { st = JSON.parse(sessionStorage.getItem(key)); } catch (e) {}
     if (st) {
-      const { data } = await sb.rpc('my_session', { p_session: st.tok });
+      const { data } = await withTimeout(sb.rpc('my_session', { p_session: st.tok }), 6000, 'Session check timed out');
       if (data && data.status === 'closed') return ended();
       if (!data) st = null; else S.data = data;
     }
     if (!st) {
-      const { data, error } = await sb.rpc('start_session', { p_table: T });
+      const { data, error } = await withTimeout(sb.rpc('start_session', { p_table: T }), 6000, 'Starting session timed out');
       if (error || !data) {
         return view(`<div class="center"><div style="font-size:48px">⚠️</div><h1>Invalid QR code</h1><p class="mu">Please ask a staff member for assistance.</p></div>`);
       }
@@ -244,10 +254,10 @@ async function init() {
       try { sessionStorage.setItem(key, JSON.stringify(st)); } catch (e) {}
     }
     Object.assign(S, st);
-    const [c, m] = await Promise.all([
+    const [c, m] = await withTimeout(Promise.all([
       sb.from('categories').select('*').order('sort'),
       sb.from('menu_items').select('*').eq('active', true).order('id')
-    ]);
+    ]), 6000, 'Loading menu timed out');
     if (c.error) throw new Error(c.error.message);
     if (m.error) throw new Error(m.error.message);
     S.cats = c.data || []; S.menu = m.data || [];
@@ -288,8 +298,9 @@ function checkCustomerOrderNotis(data) {
 }
 
 async function poll() {
+  if (!sb || !S.tok) return;
   try {
-    const { data } = await sb.rpc('my_session', { p_session: S.tok });
+    const { data } = await withTimeout(sb.rpc('my_session', { p_session: S.tok }), 5000, 'Poll timeout');
     if (data && data.status === 'closed') { S.tok = null; return ended(); }
     if (data) checkCustomerOrderNotis(data);
     const j = JSON.stringify(data);
@@ -440,18 +451,4 @@ async function place() {
   if (!entries.length) return;
   const total = entries.reduce((a, b) => a + b.price * b.qty, 0);
 
-  const ok = await showConfirmModal({
-    title: 'Confirm Your Order?',
-    text: 'Please check your order before submitting.',
-    lottieUrl: LOTTIE.question,
-    fallbackEmoji: '❓',
-    items: entries,
-    total,
-    okText: 'Confirm Order',
-    showCancel: true
-  });
-  if (!ok) return;
-
-  const { error } = await sb.rpc('place_order', { p_session: S.tok, p_items: entries.map(x => ({ id: x.id, qty: x.qty })) });
-  if (error) {
-    S.err = 'Could not pl
+  const ok = awai
