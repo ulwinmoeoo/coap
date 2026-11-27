@@ -28,7 +28,6 @@ const T = new URLSearchParams(location.search).get('t');
 const S = {tok:null, branch:'', table:'', menu:[], cats:[], cart:{}, cat:0, tab:'menu', data:null, sheet:false, err:''};
 const view = h => $('#app').innerHTML = h;
 
-/* LottieFiles Animations */
 const LOTTIE = {
   question: 'https://lottie.host/7c2e4a9b-8d3f-4b1a-9e6c-5d2f1a8b4c3e/ESUC7y16es.lottie',
   cooking: 'https://lottie.host/b41e5f7c-b39d-4c89-993a-2b1be5673788/LBghcwNCFv.lottie',
@@ -38,40 +37,85 @@ const LOTTIE = {
   thankYou: 'https://lottie.host/9f8e7d6c-5b4a-4321-8fed-cba987654321/pNRf1iVP7Y.lottie'
 };
 
-/* Web Push Notification + Gentle Chime */
-function playChime() {
+/* =========================================================
+   RELIABLE SOUND + WEB PUSH NOTIFICATION ENGINE
+   ========================================================= */
+let audioCtx = null;
+function getAudioCtx() {
+  if (!audioCtx) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (Ctx) audioCtx = new Ctx();
+  }
+  if (audioCtx && audioCtx.state === 'suspended') {
+    audioCtx.resume().catch(() => {});
+  }
+  return audioCtx;
+}
+
+function playBeep(freq = 784, duration = 0.16, delay = 0) {
   try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    const start = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(660, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.14);
-    gain.gain.setValueAtTime(0.08, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
-    osc.connect(gain); gain.connect(ctx.destination);
-    osc.start(); osc.stop(ctx.currentTime + 0.26);
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, start);
+    gain.gain.setValueAtTime(0.001, start);
+    gain.gain.linearRampToValueAtTime(0.22, start + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + duration + 0.02);
   } catch (e) {}
 }
 
-async function requestPushPermission() {
-  if (!('Notification' in window)) return;
-  if (Notification.permission === 'default') {
-    try { await Notification.requestPermission(); } catch (e) {}
-  }
+function playNotiSound() {
+  playBeep(740, 0.14, 0);
+  playBeep(987.77, 0.22, 0.15);
 }
 
-function sendWebPush(title, body, tag = 'order-update') {
-  playChime();
-  if (!('Notification' in window) || Notification.permission !== 'granted') return;
-  const opts = { body, tag, renotify: true };
-  if (navigator.serviceWorker && navigator.serviceWorker.ready) {
-    navigator.serviceWorker.ready.then(reg => reg.showNotification(title, opts)).catch(() => {
-      try { new Notification(title, opts); } catch (e) {}
-    });
-  } else {
-    try { new Notification(title, opts); } catch (e) {}
+// Unlock audio on any first tap/click anywhere
+document.addEventListener('pointerdown', () => {
+  getAudioCtx();
+}, { passive: true });
+
+async function enableNotiAndSound() {
+  getAudioCtx();
+  playNotiSound();
+  if (!('Notification' in window)) {
+    showItemToast({ name: 'In-App Alert Active', sub: 'Browser notification not supported here.', emoji: '🔔' });
+    render();
+    return;
   }
+  if (Notification.permission === 'default') {
+    try {
+      await Notification.requestPermission();
+    } catch (e) {}
+  }
+  if (Notification.permission === 'granted') {
+    sendWebPush('🔔 Notifications Enabled', 'You will get alerts for Cooking & Serving updates.', 'perm-ok');
+    showItemToast({ name: 'Push Enabled', sub: 'Sound & notifications are ready.', emoji: '🔔' });
+  } else {
+    showItemToast({ name: 'Notification Blocked', sub: 'Allow notifications in browser settings.', emoji: '⚠️', error: true });
+  }
+  render();
+}
+
+function sendWebPush(title, body, tag = 'customer-order') {
+  playNotiSound();
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const opts = { body, tag, renotify: true, silent: false };
+  try {
+    if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+      navigator.serviceWorker.ready.then(reg => reg.showNotification(title, opts)).catch(() => {
+        new Notification(title, opts);
+      });
+    } else {
+      new Notification(title, opts);
+    }
+  } catch (e) {}
 }
 
 function lottieBox(url, size = 104, fallbackEmoji = '✨') {
@@ -86,7 +130,6 @@ function lottieMini(url, size = 30, fallbackEmoji = '🍳') {
     onerror="this.outerHTML='<span style=font-size:18px>${fallbackEmoji}</span>'"></dotlottie-player>`;
 }
 
-/* Fly Item into "My orders" Tab Animation */
 function flyToMyOrders(sourceEl, item, emoji) {
   const target = $('#my-orders-tab');
   if (!target) return;
@@ -120,7 +163,6 @@ function flyToMyOrders(sourceEl, item, emoji) {
   }, 630);
 }
 
-/* Item Preview Toast */
 function showItemToast({ name, price, img, emoji = '🍽️', sub = 'Added to your order', error = false }) {
   const box = $('#toast-box');
   if (box.children.length > 2) box.firstChild.remove();
@@ -140,7 +182,6 @@ function showItemToast({ name, price, img, emoji = '🍽️', sub = 'Added to yo
   setTimeout(() => { el.classList.add('hide'); setTimeout(() => el.remove(), 280); }, 2600);
 }
 
-/* Summary & Confirmation Modal */
 function showConfirmModal({ title, text, lottieUrl, fallbackEmoji = '❓', items = [], total, okText = 'Confirm', showCancel = true }) {
   return new Promise(resolve => {
     const root = $('#modal-root');
@@ -170,7 +211,6 @@ function showConfirmModal({ title, text, lottieUrl, fallbackEmoji = '❓', items
 
 async function init() {
   if (!T) return view(`<div class="center"><div style="font-size:48px;margin-bottom:8px">📱</div><h1>Scan QR Code</h1><p class="mu">Please scan the QR code on your table to start ordering.</p></div>`);
-  requestPushPermission();
   const key = 's:' + T;
   let st = null;
   try { st = JSON.parse(sessionStorage.getItem(key)); } catch (e) {}
@@ -192,22 +232,25 @@ async function init() {
   ]);
   S.cats = c.data || []; S.menu = m.data || [];
   render();
-  setInterval(poll, 5000);
+  setInterval(poll, 3500);
   poll();
 }
 
 function ended() {
   try { sessionStorage.removeItem('s:' + T); } catch (e) {}
+  sendWebPush('🙏 Thank You!', 'Your table session has ended.', 'session-ended');
   view(`<div class="center">${lottieBox(LOTTIE.thankYou, 128, '🎊')}<h1>Thank you! 🙏</h1><p class="mu">This table session has ended. Scan the QR code again to start a new order.</p></div>`);
 }
 
 let last = '';
 let prevOrderStatus = {};
+let initializedOrders = false;
+
 function checkCustomerOrderNotis(data) {
   const orders = (data && data.orders) || [];
   orders.forEach(o => {
     const prev = prevOrderStatus[o.id];
-    if (prev && prev !== o.status) {
+    if (initializedOrders && prev && prev !== o.status) {
       if (o.status === 'cooking') {
         sendWebPush('🍳 Order #' + o.id + ' is Cooking', `Table ${S.table} · Your food is being prepared now.`, 'ord-' + o.id);
         showItemToast({ name: `Order #${o.id} is Cooking`, sub: 'Kitchen started preparing your food.', emoji: '🍳' });
@@ -218,6 +261,7 @@ function checkCustomerOrderNotis(data) {
     }
     prevOrderStatus[o.id] = o.status;
   });
+  initializedOrders = true;
 }
 
 async function poll() {
@@ -233,6 +277,7 @@ function render() {
   const billing = d.status === 'bill_requested';
   const cnt = Object.values(S.cart).reduce((a, b) => a + b, 0);
   const ctot = Object.entries(S.cart).reduce((a, [id, q]) => a + q * S.menu.find(m => m.id == id).price, 0);
+  const pushGranted = ('Notification' in window) && Notification.permission === 'granted';
 
   let h = `<div class="wrap">
   <div class="header-bar">
@@ -240,7 +285,10 @@ function render() {
       <div class="header-title">🍽 ${esc(S.branch)}</div>
       <div class="header-sub">Table ${esc(S.table)}</div>
     </div>
-    <span class="badge ${billing ? 'b' : 'r'}">${billing ? 'Bill Requested' : 'Active'}</span>
+    <div style="display:flex;align-items:center;gap:6px">
+      <button class="btn g sm" onclick="enableNotiAndSound()" title="Test & Enable Notifications">${pushGranted ? '🔔 Test' : '🔔 Allow'}</button>
+      <span class="badge ${billing ? 'b' : 'r'}">${billing ? 'Bill Requested' : 'Active'}</span>
+    </div>
   </div>
   <div class="seg-tabs">
     <button class="seg-btn ${S.tab=='menu'?'on':''}" onclick="go('menu')">Menu</button>
@@ -261,7 +309,8 @@ function render() {
             <div class="it-name">${esc(i.name)}</div>
             <div class="it-th">${esc(i.name_th)}</div>
             <div class="it-foot">
-              <div class="pr">${money(i.price)}</div>${billing ? '' : (q
+              <div class="pr">${money(i.price)}</div>
+              ${billing ? '' : (q
                 ? `<div class="qty"><button onclick="chg(${i.id},-1,this)">−</button><b>${q}</b><button onclick="chg(${i.id},1,this)">+</button></div>`
                 : `<button class="btn sm w" onclick="chg(${i.id},1,this)">+ Add</button>`)}
             </div>
@@ -309,12 +358,12 @@ function render() {
   view(h);
 }
 
-function go(t) { S.tab = t; render(); }
-function setCat(c) { S.cat = c; render(); }
-function sheet(v) { S.sheet = v; S.err = ''; render(); }
+function go(t) { getAudioCtx(); S.tab = t; render(); }
+function setCat(c) { getAudioCtx(); S.cat = c; render(); }
+function sheet(v) { getAudioCtx(); S.sheet = v; S.err = ''; render(); }
 
 function chg(id, n, btnEl) {
-  requestPushPermission();
+  getAudioCtx();
   const item = S.menu.find(m => m.id == id);
   const cat = S.cats.find(c => c.id == item?.category_id);
   const em = EM[((cat?.sort || 1) - 1)] || '🍽️';
@@ -338,7 +387,7 @@ function chg(id, n, btnEl) {
 }
 
 async function place() {
-  requestPushPermission();
+  getAudioCtx();
   const entries = Object.entries(S.cart).map(([id, qty]) => {
     const m = S.menu.find(x => x.id == id);
     return { id: +id, qty, name: m.name, price: m.price };
@@ -377,7 +426,7 @@ async function place() {
 }
 
 async function bill() {
-  requestPushPermission();
+  getAudioCtx();
   const ok = await showConfirmModal({
     title: 'Request the bill?',
     text: 'New orders will be paused once you call for the bill.',
