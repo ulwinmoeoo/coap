@@ -11,14 +11,11 @@
 <div id="modal-root"></div>
 <div id="app">
   <div class="center">
-    <div class="lottie-wrap">
-      <dotlottie-player src="https://lottie.host/b41e5f7c-b39d-4c89-993a-2b1be5673788/LBghcwNCFv.lottie" background="transparent" speed="1" style="width:96px;height:96px" loop autoplay></dotlottie-player>
-    </div>
+    <div style="font-size:44px;margin-bottom:8px">🍽️</div>
     <p class="mu">Loading menu...</p>
   </div>
 </div>
 <script>
-const sb = supabase.createClient(CFG.url, CFG.key);
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const money = n => '฿' + Number(n).toLocaleString();
@@ -26,7 +23,24 @@ const EM = ['🥗','🍛','🍚','🥟','🍲','🍗','🥬','🥤','🧋'];
 const LBL = {new:'Received', cooking:'Cooking', serving:'Serving'};
 const T = new URLSearchParams(location.search).get('t');
 const S = {tok:null, branch:'', table:'', menu:[], cats:[], cart:{}, cat:0, tab:'menu', data:null, sheet:false, err:''};
-const view = h => $('#app').innerHTML = h;
+const view = h => { const el = $('#app'); if (el) el.innerHTML = h; };
+
+function showBootError(msg) {
+  view(`<div class="center">
+    <div style="font-size:42px;margin-bottom:8px">🍽️</div>
+    <h1>Unable to Load Menu</h1>
+    <p class="err" style="word-break:break-word">${esc(msg)}</p>
+    <p class="mu">Please check your connection or scan the table QR code again.</p>
+    <button class="btn w" onclick="location.reload()">Try Again</button>
+  </div>`);
+}
+
+if (!window.supabase || !window.CFG || !CFG.url || !CFG.key) {
+  showBootError('Missing config.js or Supabase configuration.');
+  throw new Error('Missing config.js or Supabase configuration.');
+}
+
+const sb = supabase.createClient(CFG.url, CFG.key);
 
 const LOTTIE = {
   question: 'https://lottie.host/7c2e4a9b-8d3f-4b1a-9e6c-5d2f1a8b4c3e/ESUC7y16es.lottie',
@@ -209,30 +223,40 @@ function showConfirmModal({ title, text, lottieUrl, fallbackEmoji = '❓', items
 }
 
 async function init() {
-  if (!T) return view(`<div class="center"><div style="font-size:48px;margin-bottom:8px">📱</div><h1>Scan QR Code</h1><p class="mu">Please scan the QR code on your table to start ordering.</p></div>`);
-  const key = 's:' + T;
-  let st = null;
-  try { st = JSON.parse(sessionStorage.getItem(key)); } catch (e) {}
-  if (st) {
-    const { data } = await sb.rpc('my_session', { p_session: st.tok });
-    if (data && data.status === 'closed') return ended();
-    if (!data) st = null; else S.data = data;
+  try {
+    if (!T) {
+      return view(`<div class="center"><div style="font-size:48px;margin-bottom:8px">📱</div><h1>Scan QR Code</h1><p class="mu">Please scan the QR code on your table to start ordering.</p></div>`);
+    }
+    const key = 's:' + T;
+    let st = null;
+    try { st = JSON.parse(sessionStorage.getItem(key)); } catch (e) {}
+    if (st) {
+      const { data } = await sb.rpc('my_session', { p_session: st.tok });
+      if (data && data.status === 'closed') return ended();
+      if (!data) st = null; else S.data = data;
+    }
+    if (!st) {
+      const { data, error } = await sb.rpc('start_session', { p_table: T });
+      if (error || !data) {
+        return view(`<div class="center"><div style="font-size:48px">⚠️</div><h1>Invalid QR code</h1><p class="mu">Please ask a staff member for assistance.</p></div>`);
+      }
+      st = { tok: data.session, branch: data.branch, table: data.table };
+      try { sessionStorage.setItem(key, JSON.stringify(st)); } catch (e) {}
+    }
+    Object.assign(S, st);
+    const [c, m] = await Promise.all([
+      sb.from('categories').select('*').order('sort'),
+      sb.from('menu_items').select('*').eq('active', true).order('id')
+    ]);
+    if (c.error) throw new Error(c.error.message);
+    if (m.error) throw new Error(m.error.message);
+    S.cats = c.data || []; S.menu = m.data || [];
+    render();
+    setInterval(poll, 3500);
+    poll();
+  } catch (err) {
+    showBootError(err?.message || String(err));
   }
-  if (!st) {
-    const { data, error } = await sb.rpc('start_session', { p_table: T });
-    if (error || !data) return view(`<div class="center"><div style="font-size:48px">⚠️</div><h1>Invalid QR code</h1><p class="mu">Please ask a staff member for assistance.</p></div>`);
-    st = { tok: data.session, branch: data.branch, table: data.table };
-    try { sessionStorage.setItem(key, JSON.stringify(st)); } catch (e) {}
-  }
-  Object.assign(S, st);
-  const [c, m] = await Promise.all([
-    sb.from('categories').select('*').order('sort'),
-    sb.from('menu_items').select('*').eq('active', true).order('id')
-  ]);
-  S.cats = c.data || []; S.menu = m.data || [];
-  render();
-  setInterval(poll, 3500);
-  poll();
 }
 
 function ended() {
@@ -264,11 +288,13 @@ function checkCustomerOrderNotis(data) {
 }
 
 async function poll() {
-  const { data } = await sb.rpc('my_session', { p_session: S.tok });
-  if (data && data.status === 'closed') { S.tok = null; return ended(); }
-  if (data) checkCustomerOrderNotis(data);
-  const j = JSON.stringify(data);
-  if (j !== last) { last = j; S.data = data; render(); }
+  try {
+    const { data } = await sb.rpc('my_session', { p_session: S.tok });
+    if (data && data.status === 'closed') { S.tok = null; return ended(); }
+    if (data) checkCustomerOrderNotis(data);
+    const j = JSON.stringify(data);
+    if (j !== last) { last = j; S.data = data; render(); }
+  } catch (e) {}
 }
 
 function centerActiveChip(smooth = true) {
@@ -428,30 +454,4 @@ async function place() {
 
   const { error } = await sb.rpc('place_order', { p_session: S.tok, p_items: entries.map(x => ({ id: x.id, qty: x.qty })) });
   if (error) {
-    S.err = 'Could not place the order. Please try again.';
-    showItemToast({ name: 'Order Failed', sub: S.err, emoji: '⚠️', error: true });
-    return render();
-  }
-  S.cart = {}; S.sheet = false; S.tab = 'orders'; last = '';
-  poll();
-  await showConfirmModal({
-    title: 'Order Sent to Kitchen!',
-    text: 'Our chefs are preparing your food now.',
-    lottieUrl: LOTTIE.done,
-    fallbackEmoji: '✅',
-    okText: 'Awesome',
-    showCancel: false
-  });
-}
-
-async function bill() {
-  getAudioCtx();
-  const ok = await showConfirmModal({
-    title: 'Request the bill?',
-    text: 'New orders will be paused once you call for the bill.',
-    lottieUrl: LOTTIE.bill,
-    fallbackEmoji: '🧾',
-    okText: 'Yes, call bill',
-    showCancel: true
-  });
- 
+    S.err = 'Could not pl
