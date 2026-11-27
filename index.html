@@ -37,7 +37,43 @@ function lottieTag(url, size = 100, loop = true) {
   return `<dotlottie-player src="${url}" background="transparent" speed="1" style="width:${size}px;height:${size}px" ${loop ? 'loop' : ''} autoplay></dotlottie-player>`;
 }
 
-/* Item Preview Toast (Like "Papaya Salad - Added to your order - ฿60") */
+/* Fly Item into "My orders" Tab Animation */
+function flyToMyOrders(sourceEl, item, emoji) {
+  const target = $('#my-orders-tab');
+  if (!target) return;
+  const srcRect = sourceEl ? sourceEl.getBoundingClientRect() : { left: window.innerWidth / 2, top: window.innerHeight * 0.7, width: 40, height: 40 };
+  const dstRect = target.getBoundingClientRect();
+
+  const flyer = document.createElement('div');
+  flyer.className = 'fly-item';
+  const startX = srcRect.left + srcRect.width / 2;
+  const startY = srcRect.top + srcRect.height / 2;
+  flyer.style.left = startX + 'px';
+  flyer.style.top = startY + 'px';
+  flyer.innerHTML = item?.image_url ? `<img src="${esc(item.image_url)}" alt="">` : esc(emoji);
+  document.body.appendChild(flyer);
+
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      flyer.classList.add('go');
+      flyer.style.left = (dstRect.left + dstRect.width / 2) + 'px';
+      flyer.style.top = (dstRect.top + dstRect.height / 2) + 'px';
+    });
+  });
+
+  setTimeout(() => {
+    flyer.remove();
+    const curTarget = $('#my-orders-tab');
+    if (curTarget) {
+      curTarget.classList.remove('pulse');
+      void curTarget.offsetWidth;
+      curTarget.classList.add('pulse');
+      setTimeout(() => curTarget.classList.remove('pulse'), 450);
+    }
+  }, 630);
+}
+
+/* Item Preview Toast */
 function showItemToast({ name, price, img, emoji = '🍽️', sub = 'Added to your order', error = false }) {
   const box = $('#toast-box');
   if (box.children.length > 2) box.firstChild.remove();
@@ -141,7 +177,7 @@ function render() {
   </div>
   <div class="seg-tabs">
     <button class="seg-btn ${S.tab=='menu'?'on':''}" onclick="go('menu')">Menu</button>
-    <button class="seg-btn ${S.tab=='orders'?'on':''}" onclick="go('orders')">My orders (${d.orders.length})</button>
+    <button id="my-orders-tab" class="seg-btn ${S.tab=='orders'?'on':''}" onclick="go('orders')">My orders (${d.orders.length})</button>
   </div>`;
 
   if (S.tab == 'menu') {
@@ -152,7 +188,7 @@ function render() {
       const its = S.menu.filter(m => m.category_id === c.id); if (!its.length) return;
       h += `<h2>${em} ${esc(c.name)}</h2><div class="grid">${its.map(i => {
         const q = S.cart[i.id] || 0;
-        return `<div class="it">
+        return `<div class="it" data-item-id="${i.id}">
           <div class="tile">${i.image_url ? `<img src="${esc(i.image_url)}" alt="">` : em}</div>
           <div class="bd">
             <div class="it-name">${esc(i.name)}</div>
@@ -160,8 +196,8 @@ function render() {
             <div class="it-foot">
               <div class="pr">${money(i.price)}</div>
               ${billing ? '' : (q
-                ? `<div class="qty"><button onclick="chg(${i.id},-1)">−</button><b>${q}</b><button onclick="chg(${i.id},1)">+</button></div>`
-                : `<button class="btn sm w" onclick="chg(${i.id},1)">+ Add</button>`)}
+                ? `<div class="qty"><button onclick="chg(${i.id},-1,this)">−</button><b>${q}</b><button onclick="chg(${i.id},1,this)">+</button></div>`
+                : `<button class="btn sm w" onclick="chg(${i.id},1,this)">+ Add</button>`)}
             </div>
           </div>
         </div>`;
@@ -187,7 +223,7 @@ function render() {
       <div class="row" style="margin-bottom:8px"><h1 style="margin:0">Your cart</h1><button class="btn g sm" onclick="sheet(false)">✕ Close</button></div>
       ${ent.map(([i, q]) => `<div class="row" style="padding:10px 0;border-bottom:1px solid var(--ln)">
         <div style="flex:1;min-width:0;padding-right:8px"><b>${esc(i.name)}</b><br><span class="mu">${money(i.price)}</span></div>
-        <div class="qty" style="width:105px"><button onclick="chg(${i.id},-1)">−</button><b>${q}</b><button onclick="chg(${i.id},1)">+</button></div>
+        <div class="qty" style="width:105px"><button onclick="chg(${i.id},-1,this)">−</button><b>${q}</b><button onclick="chg(${i.id},1,this)">+</button></div>
       </div>`).join('')}
       <div class="row" style="margin-top:12px"><b>Total</b><span class="tot">${money(ctot)}</span></div>
       ${S.err ? `<div class="err">${esc(S.err)}</div>` : ''}
@@ -201,14 +237,17 @@ function go(t) { S.tab = t; render(); }
 function setCat(c) { S.cat = c; render(); }
 function sheet(v) { S.sheet = v; S.err = ''; render(); }
 
-function chg(id, n) {
+function chg(id, n, btnEl) {
   const item = S.menu.find(m => m.id == id);
   const cat = S.cats.find(c => c.id == item?.category_id);
   const em = EM[((cat?.sort || 1) - 1)] || '🍽️';
+  const cardTile = btnEl?.closest('.it')?.querySelector('.tile') || btnEl;
+
   S.cart[id] = (S.cart[id] || 0) + n;
   if (S.cart[id] <= 0) {
     delete S.cart[id];
   } else if (n > 0 && item) {
+    flyToMyOrders(cardTile, item, em);
     showItemToast({
       name: item.name,
       price: item.price,
