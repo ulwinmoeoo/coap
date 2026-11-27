@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+</head><body><div id="app"></div>
+<script>
+const sb = supabase.createClient(CFG.url, CFG.key);
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const money = n => '฿' + Number(n).toLocaleString();
+const EM = ['🥗','🍛','🍚','🥟','🍲','🍗','🥬','🥤','🧋'];
+const LBL = {new:'Received', cooking:'Cooking', serving:'Serving'};
+const T = new URLSearchParams(location.search).get('t');
+const S = {tok:null, branch:'', table:'', menu:[], cats:[], cart:{}, cat:0, tab:'menu', data:null, sheet:false, err:''};
+const view = h => $('#app').innerHTML = h;
+
+async function init() {
+  if (!T) return view('<div class="center"><h1>Scan the QR code at your table 📱</h1></div>');
+  const key = 's:' + T;
+  let st = null;
+  try { st = JSON.parse(sessionStorage.getItem(key)); } catch (e) {}
+  if (st) {
+    const { data } = await sb.rpc('my_session', { p_session: st.tok });
+    if (data && data.status === 'closed') return ended();
+    if (!data) st = null; else S.data = data;
+  }
+  if (!st) {
+    const { data, error } = await sb.rpc('start_session', { p_table: T });
+    if (error || !data) return view('<div class="center"><h1>Invalid QR code</h1><p class="mu">Please ask a staff member.</p></div>');
+    st = { tok: data.session, branch: data.branch, table: data.table };
+    try { sessionStorage.setItem(key, JSON.stringify(st)); } catch (e) {}
+  }
+  Object.assign(S, st);
+  const [c, m] = await Promise.all([
+    sb.from('categories').select('*').order('sort'),
+    sb.from('menu_items').select('*').eq('active', true).order('id')
+  ]);
+  S.cats = c.data || []; S.menu = m.data || [];
+  render();
+  setInterval(poll, 5000);
+  poll();
+}
+function ended() {
+  try { sessionStorage.removeItem('s:' + T); } catch (e) {}
+  view('<div class="center"><div class="ic">✓</div><h1>Thank you! 🙏</h1><p class="mu">This table session has ended. Scan the QR code again to start a new order.</p></div>');
+}
+let last = '';
+async function poll() {
+  const { data } = await sb.rpc('my_session', { p_session: S.tok });
+  if (data && data.status === 'closed') { S.tok = null; return ended(); }
+  const j = JSON.stringify(data);
+  if (j !== last) { last = j; S.data = data; render(); }
+}
+
+function render() {
+  const d = S.data || { status: 'open', orders: [] };
+  const billing = d.status === 'bill_requested';
+  const cnt = Object.values(S.cart).reduce((a, b) => a + b, 0);
+  const ctot = Object.entries(S.cart).reduce((a, [id, q]) => a + q * S.menu.find(m => m.id == id).price, 0);
+  let h = `<div class="wrap"><div class="row"><div><b>${esc(S.branch)}</b> · Table ${esc(S.table)}</div></div>
+  <div class="chips"><button class="chip ${S.tab=='menu'?'on':''}" onclick="go('menu')">Menu</button>
+  <button class="chip ${S.tab=='orders'?'on':''}" onclick="go('orders')">My orders (${d.orders.length})</button></div>`;
+  if (S.tab == 'menu') {
+    if (billing) h += `<div class="card">Bill requested. New orders are paused.</div>`;
+    h += `<div class="chips"><button class="chip ${S.cat===0?'on':''}" onclick="setCat(0)">All</button>${S.cats.map(c => `<button class="chip ${S.cat===c.id?'on':''}" onclick="setCat(${c.id})">${esc(c.name)}</button>`).join('')}</div>`;
+    S.cats.filter(c => S.cat === 0 || S.cat === c.id).forEach((c, ci) => {
+      const its = S.menu.filter(m => m.category_id === c.id); if (!its.length) return;
+      h += `<h2>${EM[(c.sort || ci + 1) - 1] || '🍽'} ${esc(c.name)}</h2><div class="grid">${its.map(i => {
+        const q = S.cart[i.id] || 0;
+        return `<div class="it"><div class="tile">${i.image_url ? `<img src="${esc(i.image_url)}" alt="">` : EM[(c.sort || 1) - 1] || '🍽'}</div>
+        <div class="bd"><b>${esc(i.name)}</b><span class="mu">${esc(i.name_th)}</span><span class="pr">${money(i.price)}</span>
+        ${billing ? '' : `<div class="qty">${q ? `<button onclick="chg(${i.id},-1)">−</button><b>${q}</b><button onclick="chg(${i.id},1)">+</button>` : `<button class="btn sm w" onclick="chg(${i.id},1)">Add</button>`}</div>`}</div></div>`;
+      }).join('')}</div>`;
+    });
+    if (cnt && !billing) h += `<div class="bar"><button class="btn" onclick="sheet(true)"><span>View cart · ${cnt}</span><span>${money(ctot)}</span></button></div>`;
+  } else {
+    if (billing) h += `<div class="card" style="text-align:center"><div class="ic">✓</div><b>Bill requested</b><div class="mu">Please wait for a staff member.</div></div>`;
+    if (!d.orders.length) h += `<p class="mu">No orders yet.</p>`;
+    let sum = 0;
+    d.orders.forEach(o => {
+      h += `<div class="card"><div class="row"><b>Order #${o.id}</b><span class="badge ${o.status=='serving'?'r':''}">${LBL[o.status]}</span></div>
+      ${(o.items || []).map(x => { sum += x.price * x.qty; return `<div class="row"><span><b class="pr">${x.qty}x</b> ${esc(x.name)}</span><span>${money(x.price * x.qty)}</span></div>`; }).join('')}</div>`;
+    });
+    if (d.orders.length) h += `<div class="card row"><b>Total</b><span class="tot">${money(sum)}</span></div>`;
+    if (d.orders.length && !billing) h += `<button class="btn w" onclick="bill()">Call for the bill</button>`;
+  }
+  h += '</div>';
+  if (S.sheet) {
+    const ent = Object.entries(S.cart).map(([id, q]) => [S.menu.find(m => m.id == id), q]);
+    h += `<div class="sheet" onclick="if(event.target===this)sheet(false)"><div><div class="row"><h1 style="margin:0">Your cart</h1><button class="btn g sm" onclick="sheet(false)">Close</button></div>
+    ${ent.map(([i, q]) => `<div class="row"><span>${esc(i.name)}<br><span class="mu">${money(i.price)}</span></span><span class="qty" style="gap:10px"><button onclick="chg(${i.id},-1)">−</button><b>${q}</b><button onclick="chg(${i.id},1)">+</button></span></div>`).join('')}
+    <div class="row"><b>Total</b><span class="tot">${money(ctot)}</span></div>
+    ${S.err ? `<div class="err">${esc(S.err)}</div>` : ''}
+    <button class="btn w" style="margin-top:10px" onclick="place()">Place order</button></div></div>`;
+  }
+  view(h);
+}
+function go(t) { S.tab = t; render(); }
+function setCat(c) { S.cat = c; render(); }
+function sheet(v) { S.sheet = v; S.err = ''; render(); }
+function chg(id, n) {
+  S.cart[id] = (S.cart[id] || 0) + n;
+  if (S.cart[id] <= 0) delete S.cart[id];
+  if (!Object.keys(S.cart).length) S.sheet = false;
+  render();
+}
+async function place() {
+  const items = Object.entries(S.cart).map(([id, qty]) => ({ id: +id, qty }));
+  if (!items.length) return;
+  const { error } = await sb.rpc('place_order', { p_session: S.tok, p_items: items });
+  if (error) { S.err = 'Could not place the order. Please try again or ask a staff member.'; return render(); }
+  S.cart = {}; S.sheet = false; S.tab = 'orders'; last = ''; poll();
+}
+async function bill() {
+  await sb.rpc('request_bill', { p_session: S.tok });
+  last = ''; poll();
+}
+init();
+</script></body></html>

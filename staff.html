@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Staff</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+</head><body><div id="app"></div>
+<script>
+const sb = supabase.createClient(CFG.url, CFG.key);
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const money = n => '฿' + Number(n).toLocaleString();
+const hm = t => new Date(t).toTimeString().slice(0, 5);
+const view = h => $('#app').innerHTML = h;
+const NEXT = { new: 'cooking', cooking: 'serving' };
+const BTN = { new: 'Start cooking', cooking: 'Mark serving' };
+let ME = null, ST = { tab: 'live', br: 0, sess: [], orders: [], menu: [], cats: [], brs: [], fid: null, started: false };
+
+async function boot() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return loginView();
+  const { data: me } = await sb.from('staff').select('*').eq('user_id', session.user.id).maybeSingle();
+  if (!me) return view(`<div class="center"><h1>No access</h1><p class="mu">This account is not registered as staff.</p><button class="btn g" onclick="logout()">Sign out</button></div>`);
+  ME = me;
+  if (me.role === 'admin') {
+    const { data: a } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (a.currentLevel !== 'aal2') return mfaView();
+  }
+  start();
+}
+function loginView(err) {
+  view(`<div class="center"><h1>Staff login</h1><input id="em" class="in" type="email" placeholder="Email" autocomplete="username">
+  <input id="pw" class="in" type="password" placeholder="Password" autocomplete="current-password">
+  ${err ? `<div class="err">${esc(err)}</div>` : ''}<button class="btn w" onclick="login()">Sign in</button></div>`);
+}
+async function login() {
+  const { error } = await sb.auth.signInWithPassword({ email: $('#em').value.trim(), password: $('#pw').value });
+  if (error) return loginView('Wrong email or password.');
+  boot();
+}
+async function logout() { await sb.auth.signOut(); location.reload(); }
+
+async function mfaView(err) {
+  const { data: f } = await sb.auth.mfa.listFactors();
+  const v = (f.totp || [])[0];
+  if (v) {
+    ST.fid = v.id;
+    return view(`<div class="center"><h1>Two-factor code</h1><p class="mu">Enter the 6-digit code from your authenticator app.</p>
+    <input id="code" class="in" inputmode="numeric" maxlength="6" placeholder="123456">${err ? `<div class="err">${esc(err)}</div>` : ''}
+    <button class="btn w" onclick="mfaVerify()">Verify</button><p><button class="btn g sm" onclick="logout()">Sign out</button></p></div>`);
+  }
+  for (const x of (f.all || [])) if (x.factor_type === 'totp' && x.status !== 'verified') await sb.auth.mfa.unenroll({ factorId: x.id });
+  const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Admin ' + Date.now() });
+  if (error) return view(`<div class="center"><h1>2FA setup failed</h1><p class="err">${esc(error.message)}</p></div>`);
+  ST.fid = data.id;
+  view(`<div class="center"><h1>Set up 2FA</h1><p class="mu">Scan with Google Authenticator or Authy, then enter the code.</p>
+  <img src="${data.totp.qr_code}" alt="QR"><p class="mu" style="word-break:break-all">Secret: ${esc(data.totp.secret)}</p>
+  <input id="code" class="in" inputmode="numeric" maxlength="6" placeholder="123456">${err ? `<div class="err">${esc(err)}</div>` : ''}
+  <button class="btn w" onclick="mfaVerify()">Confirm</button></div>`);
+}
+async function mfaVerify() {
+  const ch = await sb.auth.mfa.challenge({ factorId: ST.fid });
+  if (ch.error) return mfaView(ch.error.message);
+  const r = await sb.auth.mfa.verify({ factorId: ST.fid, challengeId: ch.data.id, code: $('#code').value.trim() });
+  if (r.error) return mfaView('Invalid code. Try again.');
+  boot();
+}
+
+async function start() {
+  if (ST.started) return; ST.started = true;
+  const [b, c] = await Promise.all([sb.from('branches').select('*').order('id'), sb.from('categories').select('*').order('sort')]);
+  ST.brs = b.data || []; ST.cats = c.data || [];
+  await refresh();
+  sb.channel('live').on('postgres_changes', { event: '*', schema: 'public' }, () => refresh()).subscribe();
+  setInterval(refresh, 10000);
+}
+async function refresh() {
+  if (ME.role === 'kitchen') {
+    const since = new Date(Date.now() - 12 * 3600e3).toISOString();
+    const { data } = await sb.from('orders').select('id,table_label,status,created_at,order_items(name,qty)')
+      .eq('branch_id', ME.branch_id).gte('created_at', since).order('created_at');
+    ST.orders = data || [];
+  } else {
+    const { data } = await sb.from('sessions')
+      .select('id,status,opened_at,tables(label,branch_id,branches(name)),orders(id,status,created_at,order_items(name,price,qty))')
+      .neq('status', 'closed').order('opened_at');
+    ST.sess = data || [];
+    if (ST.tab === 'menu' && !document.activeElement?.closest('.ar,#addf')) await loadMenu();
+  }
+  if (!document.activeElement?.closest('.in,.ar')) render();
+}
+async function loadMenu() {
+  const { data } = await sb.from('menu_items').select('*').order('id');
+  ST.menu = data || [];
+}
+function head() {
+  return `<div class="top"><b>🍽 ${ME.role === 'admin' ? 'Admin' : 'Kitchen · ' + esc((ST.brs.find(x => x.id === ME.branch_id) || {}).name || '')}</b>
+  <button class="btn g sm" onclick="logout()">Sign out</button></div>`;
+}
+function render() { view(head() + (ME.role === 'kitchen' ? kitchen() : admin())); }
+
+function kitchen() {
+  const recent = Date.now() - 30 * 60e3;
+  const col = (st, l) => {
+    const l2 = ST.orders.filter(o => o.status === st && (st !== 'serving' || new Date(o.created_at) > recent));
+    return `<div><h2>${l} (${l2.length})</h2>${l2.map(o => `<div class="card"><div class="row"><b style="font-size:17px">Table ${esc(o.table_label)}</b><span class="mu">#${o.id} · ${hm(o.created_at)}</span></div>
+    ${o.order_items.map(x => `<div class="row"><span><b class="pr">${x.qty}x</b> ${esc(x.name)}</span></div>`).join('')}
+    ${NEXT[st] ? `<button class="btn sm w ${st === 'cooking' ? 'ok' : ''}" style="margin-top:6px" onclick="adv(${o.id},'${NEXT[st]}')">${BTN[st]}</button>` : ''}</div>`).join('') || '<p class="mu">Nothing here</p>'}</div>`;
+  };
+  return `<div class="wrap"><div class="cols">${col('new', 'New')}${col('cooking', 'Cooking')}${col('serving', 'Serving')}</div></div>`;
+}
+async function adv(id, st) {
+  await sb.from('orders').update({ status: st }).eq('id', id);
+  refresh();
+}
+
+function admin() {
+  let h = `<div class="wrap"><div class="chips"><button class="chip ${ST.tab == 'live' ? 'on' : ''}" onclick="tab('live')">Live tables</button><button class="chip ${ST.tab == 'menu' ? 'on' : ''}" onclick="tab('menu')">Menu</button></div>`;
+  if (ST.tab === 'live') {
+    h += `<div class="chips"><button class="chip ${ST.br === 0 ? 'on' : ''}" onclick="setBr(0)">All branches</button>${ST.brs.map(b => `<button class="chip ${ST.br === b.id ? 'on' : ''}" onclick="setBr(${b.id})">${esc(b.name)}</button>`).join('')}</div>`;
+    const l = ST.sess.filter(s => ST.br === 0 || s.tables.branch_id === ST.br);
+    if (!l.length) h += `<p class="mu">No open tables.</p>`;
+    l.forEach(s => {
+      const os = (s.orders || []).sort((a, b) => a.id - b.id);
+      const total = os.reduce((a, o) => a + o.order_items.reduce((x, i) => x + i.price * i.qty, 0), 0);
+      h += `<div class="card"><div class="row"><b>${esc(s.tables.branches.name)} · Table ${esc(s.tables.label)}</b>${s.status === 'bill_requested' ? '<span class="badge b">Bill requested</span>' : '<span class="badge">Open</span>'}</div>
+      ${os.map(o => `<div class="row" style="align-items:flex-start"><span><b>#${o.id}</b> <span class="badge ${o.status === 'serving' ? 'r' : ''}">${o.status}</span><br><span class="mu">${o.order_items.map(i => i.qty + 'x ' + esc(i.name)).join(', ')}</span></span>
+      ${NEXT[o.status] ? `<button class="btn g sm" onclick="adv(${o.id},'${NEXT[o.status]}')">${BTN[o.status]}</button>` : ''}</div>`).join('') || '<p class="mu">No orders yet.</p>'}
+      <div class="row"><b>Total</b><span class="tot">${money(total)}</span></div>
+      <button class="btn ${s.status === 'bill_requested' ? 'ok' : 'g'} w" onclick="done('${s.id}')">Paid – Done (end session)</button></div>`;
+    });
+  } else {
+    h += `<div class="card" id="addf"><b>Add item</b><select id="ac" class="in">${ST.cats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
+    <input id="an" class="in" placeholder="Name"><input id="at" class="in" placeholder="Thai name"><input id="ap" class="in" type="number" placeholder="Price (฿)">
+    <input id="ai" class="in" placeholder="Photo URL (optional)"><button class="btn w" onclick="addItem()">Add</button></div>`;
+    ST.cats.forEach(c => {
+      const l = ST.menu.filter(m => m.category_id === c.id); if (!l.length) return;
+      h += `<h2>${esc(c.name)}</h2><div class="card" style="padding:4px 12px">${l.map(i => `<div class="ar">
+      <div style="flex:1;min-width:0"><b>${esc(i.name)}</b><br><span class="mu">${esc(i.name_th)}</span></div>
+      <input type="number" value="${i.price}" onchange="upd(${i.id},{price:+this.value})">
+      <label><input type="checkbox" ${i.active ? 'checked' : ''} onchange="upd(${i.id},{active:this.checked})"> on</label>
+      <button class="btn g sm" onclick="delItem(${i.id})">✕</button></div>`).join('')}</div>`;
+    });
+  }
+  return h + '</div>';
+}
+async function tab(t) { ST.tab = t; if (t === 'menu') await loadMenu(); render(); }
+function setBr(b) { ST.br = b; render(); }
+async function done(id) {
+  if (!confirm('Payment received? This ends the table session.')) return;
+  const { error } = await sb.rpc('close_session', { p_session_id: id });
+  if (error) alert(error.message);
+  refresh();
+}
+async function upd(id, patch) { await sb.from('menu_items').update(patch).eq('id', id); await loadMenu(); render(); }
+async function delItem(id) { if (!confirm('Delete this item?')) return; await sb.from('menu_items').delete().eq('id', id); await loadMenu(); render(); }
+async function addItem() {
+  const n = $('#an').value.trim(), p = +$('#ap').value;
+  if (!n || !p) return;
+  await sb.from('menu_items').insert({ category_id: +$('#ac').value, name: n, name_th: $('#at').value.trim() || null, price: p, image_url: $('#ai').value.trim() || null });
+  await loadMenu(); render();
+}
+boot();
+</script></body></html>
