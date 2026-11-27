@@ -54,7 +54,6 @@ body {
 
 button, input, select { font: inherit; color: var(--tx); outline: none; }
 
-/* Staff Sticky Top */
 .top {
   display: flex;
   gap: 8px;
@@ -72,7 +71,6 @@ button, input, select { font: inherit; color: var(--tx); outline: none; }
 
 .wrap { padding: 14px 14px 128px; max-width: 920px; margin: auto; }
 
-/* Customer Header Bar */
 .header-bar {
   display: flex;
   align-items: center;
@@ -87,7 +85,6 @@ button, input, select { font: inherit; color: var(--tx); outline: none; }
 .header-title { font-size: 16px; font-weight: 800; color: var(--tx); display: flex; align-items: center; gap: 6px; }
 .header-sub { font-size: 13px; color: var(--mu); margin-top: 2px; }
 
-/* Segmented Tabs */
 .seg-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -120,7 +117,6 @@ button, input, select { font: inherit; color: var(--tx); outline: none; }
 }
 .seg-btn.on.pulse { color: #ffffff; }
 
-/* Flying Item Animation Element */
 .fly-item {
   position: fixed;
   z-index: 9998;
@@ -148,7 +144,6 @@ button, input, select { font: inherit; color: var(--tx); outline: none; }
   opacity: 0.25;
 }
 
-/* Category Chips */
 .chips {
   display: flex;
   gap: 8px;
@@ -181,7 +176,6 @@ button, input, select { font: inherit; color: var(--tx); outline: none; }
 h1 { font-size: 21px; font-weight: 800; margin: 6px 0; color: var(--tx); }
 h2 { font-size: 17px; font-weight: 700; margin: 18px 0 10px; color: var(--tx); display: flex; align-items: center; gap: 6px; }
 
-/* Mobile 2-Column Food Grid */
 .grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -215,12 +209,7 @@ h2 { font-size: 17px; font-weight: 700; margin: 18px 0 10px; color: var(--tx); d
 }
 .tile img { width: 100%; height: 100%; object-fit: cover; }
 
-.bd {
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-}
+.bd { padding: 12px; display: flex; flex-direction: column; flex: 1; }
 .it-name {
   font-weight: 700;
   font-size: 14.5px;
@@ -248,7 +237,6 @@ h2 { font-size: 17px; font-weight: 700; margin: 18px 0 10px; color: var(--tx); d
 }
 .pr { color: var(--ac-2); font-weight: 800; font-size: 16px; }
 
-/* Buttons & Quantity Controls */
 .btn {
   background: linear-gradient(135deg, var(--ac), var(--ac-2));
   color: #ffffff;
@@ -266,22 +254,9 @@ h2 { font-size: 17px; font-weight: 700; margin: 18px 0 10px; color: var(--tx); d
   gap: 6px;
 }
 .btn:active { transform: scale(0.96); }
-.btn.g {
-  background: var(--card-2);
-  color: var(--tx);
-  border: 1px solid var(--ln);
-  box-shadow: none;
-}
-.btn.ok {
-  background: linear-gradient(135deg, #16a34a, #10b981);
-  color: #ffffff;
-  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.3);
-}
-.btn.danger {
-  background: linear-gradient(135deg, #dc2626, #ef4444);
-  color: #ffffff;
-  box-shadow: 0 6px 16px rgba(239, 68, 68, 0.3);
-}
+.btn.g { background: var(--card-2); color: var(--tx); border: 1px solid var(--ln); box-shadow: none; }
+.btn.ok { background: linear-gradient(135deg, #16a34a, #10b981); color: #ffffff; box-shadow: 0 6px 16px rgba(16, 185, 129, 0.3); }
+.btn.danger { background: linear-gradient(135deg, #dc2626, #ef4444); color: #ffffff; box-shadow: 0 6px 16px rgba(239, 68, 68, 0.3); }
 .sm { padding: 8px 12px; font-size: 13.5px; border-radius: 11px; }
 .w { width: 100%; }
 
@@ -311,7 +286,6 @@ h2 { font-size: 17px; font-weight: 700; margin: 18px 0 10px; color: var(--tx); d
 .qty button:active { background: var(--ac); color: #fff; border-color: var(--ac); }
 .qty b { font-size: 14px; color: var(--tx); min-width: 24px; text-align: center; }
 
-/* Floating Bottom Cart Bar */
 .bar {
   position: fixed;
   left: 14px;
@@ -331,7 +305,6 @@ h2 { font-size: 17px; font-weight: 700; margin: 18px 0 10px; color: var(--tx); d
   box-shadow: 0 12px 28px rgba(249, 115, 22, 0.45);
 }
 
-/* Cards & Inputs */
 .card {
   background: var(--card);
   border: 1px solid var(--ln);
@@ -341,6 +314,48 @@ h2 { font-size: 17px; font-weight: 700; margin: 18px 0 10px; color: var(--tx); d
   box-shadow: var(--shadow);
 }
 .row { display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 5px 0; }
+
+/* Order Status Lottie Box */
+.order-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 10px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--ln);
+}
+.order-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--card-2);
+  border: 1px solid var(--ln);
+  padding: 4px 12px 4px 6px;
+  border-radius: 99px;
+}
+.order-lottie-mini {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--ac-soft);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.order-lottie-mini.serving { background: var(--ok-soft); }
+
+.lottie-wrap {
+  width: 112px;
+  height: 112px;
+  margin: 0 auto 8px;
+  border-radius: 24px;
+  background: var(--card-2);
+  border: 1px solid var(--ln);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
 
 .in {
   width: 100%;
@@ -353,7 +368,6 @@ h2 { font-size: 17px; font-weight: 700; margin: 18px 0 10px; color: var(--tx); d
 }
 .in:focus { border-color: var(--ac); }
 
-/* Badges */
 .badge {
   display: inline-flex;
   align-items: center;
@@ -370,7 +384,6 @@ h2 { font-size: 17px; font-weight: 700; margin: 18px 0 10px; color: var(--tx); d
 .badge.r { background: var(--ok-soft); color: var(--ok); }
 .badge.b { background: var(--err-soft); color: var(--err); }
 
-/* Bottom Sheet */
 .sheet {
   position: fixed;
   inset: 0;
@@ -415,9 +428,6 @@ h2 { font-size: 17px; font-weight: 700; margin: 18px 0 10px; color: var(--tx); d
 
 dotlottie-player, lottie-player { margin: 0 auto; display: block; }
 
-/* =========================================
-   ADD-TO-CART ITEM TOAST & SUMMARY MODAL
-   ========================================= */
 #toast-box {
   position: fixed;
   top: calc(14px + env(safe-area-inset-top, 0px));
@@ -493,7 +503,6 @@ dotlottie-player, lottie-player { margin: 0 auto; display: block; }
 }
 .toast-card.error .toast-bar { background: var(--err); }
 
-/* Summary / Confirmation Modal Card */
 .modal-backdrop {
   position: fixed;
   inset: 0;
