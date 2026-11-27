@@ -10,17 +10,45 @@
 </head><body>
 <div id="toast-box"></div>
 <div id="modal-root"></div>
-<div id="app"></div>
+<div id="app">
+  <div class="center">
+    <div style="font-size:36px;margin-bottom:8px">⏳</div>
+    <p class="mu">Loading staff portal...</p>
+  </div>
+</div>
 <script>
-const sb = supabase.createClient(CFG.url, CFG.key);
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const money = n => '฿' + Number(n).toLocaleString();
 const hm = t => new Date(t).toTimeString().slice(0, 5);
-const view = h => $('#app').innerHTML = h;
+const view = h => { const el = $('#app'); if (el) el.innerHTML = h; };
 const NEXT = { new: 'cooking', cooking: 'serving' };
 const BTN = { new: 'Start cooking', cooking: 'Mark serving' };
 let ME = null, ST = { tab: 'live', br: 0, sess: [], orders: [], menu: [], cats: [], brs: [], fid: null, started: false };
+
+function showFatalError(msg) {
+  view(`<div class="center">
+    <div style="font-size:40px;margin-bottom:8px">⚠️</div>
+    <h1>Startup Error</h1>
+    <p class="err" style="word-break:break-word">${esc(msg)}</p>
+    <p class="mu">Check that <b>config.js</b> exists in the same folder and has valid Supabase URL & Key.</p>
+    <button class="btn w" onclick="location.reload()">Reload</button>
+  </div>`);
+}
+
+window.addEventListener('error', e => {
+  showFatalError(e.message || 'Script error occurred');
+});
+window.addEventListener('unhandledrejection', e => {
+  showFatalError(e.reason?.message || String(e.reason || 'Promise error'));
+});
+
+if (!window.supabase || !window.CFG || !CFG.url || !CFG.key) {
+  showFatalError('Missing Supabase SDK or config.js (CFG.url / CFG.key).');
+  throw new Error('Missing Supabase SDK or config.js');
+}
+
+const sb = supabase.createClient(CFG.url, CFG.key);
 
 const LOTTIE = {
   cooking: 'https://lottie.host/b41e5f7c-b39d-4c89-993a-2b1be5673788/LBghcwNCFv.lottie',
@@ -66,7 +94,6 @@ function playTone(freq = 784, duration = 0.16, delay = 0, type = 'triangle', pea
 
 function playAlertSound(kind = 'order') {
   if (kind === 'bill') {
-    // Distinct 3-note bill alert chime
     playTone(987.77, 0.15, 0, 'sine', 0.32);
     playTone(1318.51, 0.16, 0.16, 'sine', 0.32);
     playTone(1567.98, 0.26, 0.33, 'triangle', 0.3);
@@ -213,23 +240,29 @@ function showConfirm({ title, text, lottieUrl = LOTTIE.done, fallbackEmoji = '�
       </div>
     </div>`;
     const close = val => { root.innerHTML = ''; resolve(val); };
-    $('#m-cancel').onclick = () => close(false);
+    if (showCancel) $('#m-cancel').onclick = () => close(false);
     $('#m-ok').onclick = () => close(true);
-    $('#m-bg').onclick = e => { if (e.target.id === 'm-bg') close(false); };
+    $('#m-bg').onclick = e => { if (e.target.id === 'm-bg' && showCancel) close(false); };
   });
 }
 
 async function boot() {
-  const { data: { session } } = await sb.auth.getSession();
-  if (!session) return loginView();
-  const { data: me } = await sb.from('staff').select('*').eq('user_id', session.user.id).maybeSingle();
-  if (!me) return view(`<div class="center"><h1>No access</h1><p class="mu">This account is not registered as staff.</p><button class="btn g" onclick="logout()">Sign out</button></div>`);
-  ME = me;
-  if (me.role === 'admin') {
-    const { data: a } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
-    if (a.currentLevel !== 'aal2') return mfaView();
+  try {
+    const { data: { session }, error: sErr } = await sb.auth.getSession();
+    if (sErr) return showFatalError(sErr.message);
+    if (!session) return loginView();
+    const { data: me, error: mErr } = await sb.from('staff').select('*').eq('user_id', session.user.id).maybeSingle();
+    if (mErr) return showFatalError(mErr.message);
+    if (!me) return view(`<div class="center"><h1>No access</h1><p class="mu">This account is not registered as staff.</p><button class="btn g" onclick="logout()">Sign out</button></div>`);
+    ME = me;
+    if (me.role === 'admin') {
+      const { data: a } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (a && a.currentLevel !== 'aal2') return mfaView();
+    }
+    start();
+  } catch (err) {
+    showFatalError(err?.message || String(err));
   }
-  start();
 }
 function loginView(err) {
   view(`<div class="center"><div style="font-size:40px;margin-bottom:8px">🔐</div><h1>Staff login</h1><input id="em" class="in" type="email" placeholder="Email" autocomplete="username">
@@ -354,32 +387,3 @@ function admin() {
     ST.cats.forEach(c => {
       const l = ST.menu.filter(m => m.category_id === c.id); if (!l.length) return;
       h += `<h2>${esc(c.name)}</h2><div class="card" style="padding:4px 14px">${l.map(i => `<div class="ar">
-      <div style="flex:1;min-width:0"><b>${esc(i.name)}</b><br><span class="mu">${esc(i.name_th)}</span></div>
-      <input type="number" value="${i.price}" onchange="upd(${i.id},{price:+this.value})">
-      <label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" ${i.active ? 'checked' : ''} onchange="upd(${i.id},{active:this.checked})"> on</label>
-      <button class="btn g sm" onclick="delItem(${i.id})">✕</button></div>`).join('')}</div>`;
-    });
-  }
-  return h + '</div>';
-}
-async function tab(t) {
-  getAudioCtx();
-  ST.tab = t;
-  if (t === 'menu') await loadMenu();
-  if (t === 'qr') { const { data } = await sb.from('tables').select('id,label,token,branches(name)').order('id'); ST.tables = data || []; }
-  render();
-}
-function setBr(b) { getAudioCtx(); ST.br = b; render(); }
-
-async function done(id) {
-  getAudioCtx();
-  const ok = await showConfirm({
-    title: 'Close table session?',
-    text: 'Confirm payment received. This will reset the table for the next guests.',
-    lottieUrl: LOTTIE.done,
-    fallbackEmoji: '✅',
-    okText: 'Confirm Paid'
-  });
-  if (!ok) return;
-  const { error } = await sb.rpc('close_session', { p_session_id: id });
-  if (error) return showTo
