@@ -41,3 +41,4 @@ h1{font-size:22px;margin:8px 0}h2{font-size:16px;margin:16px 0 8px}
 .err{color:#dc2626}
 .center{text-align:center;max-width:360px;margin:40px auto;padding:0 16px}
 .center img{width:200px;height:200px}
+@media print{.top,.chips,.noprint{display:none!important}.card{break-inside:avoid}body{background:#fff;color:#000}}

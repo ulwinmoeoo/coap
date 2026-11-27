@@ -5,6 +5,7 @@
 <link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 </head><body><div id="app"></div>
 <script>
 const sb = supabase.createClient(CFG.url, CFG.key);
@@ -116,7 +117,7 @@ async function adv(id, st) {
 }
 
 function admin() {
-  let h = `<div class="wrap"><div class="chips"><button class="chip ${ST.tab == 'live' ? 'on' : ''}" onclick="tab('live')">Live tables</button><button class="chip ${ST.tab == 'menu' ? 'on' : ''}" onclick="tab('menu')">Menu</button></div>`;
+  let h = `<div class="wrap"><div class="chips"><button class="chip ${ST.tab == 'live' ? 'on' : ''}" onclick="tab('live')">Live tables</button><button class="chip ${ST.tab == 'menu' ? 'on' : ''}" onclick="tab('menu')">Menu</button><button class="chip ${ST.tab == 'qr' ? 'on' : ''}" onclick="tab('qr')">QR codes</button></div>`;
   if (ST.tab === 'live') {
     h += `<div class="chips"><button class="chip ${ST.br === 0 ? 'on' : ''}" onclick="setBr(0)">All branches</button>${ST.brs.map(b => `<button class="chip ${ST.br === b.id ? 'on' : ''}" onclick="setBr(${b.id})">${esc(b.name)}</button>`).join('')}</div>`;
     const l = ST.sess.filter(s => ST.br === 0 || s.tables.branch_id === ST.br);
@@ -130,6 +131,12 @@ function admin() {
       <div class="row"><b>Total</b><span class="tot">${money(total)}</span></div>
       <button class="btn ${s.status === 'bill_requested' ? 'ok' : 'g'} w" onclick="done('${s.id}')">Paid – Done (end session)</button></div>`;
     });
+  } else if (ST.tab === 'qr') {
+    const base = new URL('./', location.href).href;
+    h += `<p class="mu noprint">One QR per table. Print and place on each table.</p><button class="btn noprint" onclick="window.print()">Print</button><div class="grid" style="margin-top:10px">${(ST.tables || []).map(t => {
+      const q = qrcode(0, 'M'); q.addData(base + '?t=' + t.token); q.make();
+      return `<div class="card" style="text-align:center"><img src="${q.createDataURL(6, 2)}" alt="QR" style="width:100%;max-width:200px;image-rendering:pixelated"><br><b>${esc(t.branches.name)} · Table ${esc(t.label)}</b></div>`;
+    }).join('')}</div>`;
   } else {
     h += `<div class="card" id="addf"><b>Add item</b><select id="ac" class="in">${ST.cats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
     <input id="an" class="in" placeholder="Name"><input id="at" class="in" placeholder="Thai name"><input id="ap" class="in" type="number" placeholder="Price (฿)">
@@ -145,7 +152,12 @@ function admin() {
   }
   return h + '</div>';
 }
-async function tab(t) { ST.tab = t; if (t === 'menu') await loadMenu(); render(); }
+async function tab(t) {
+  ST.tab = t;
+  if (t === 'menu') await loadMenu();
+  if (t === 'qr') { const { data } = await sb.from('tables').select('id,label,token,branches(name)').order('id'); ST.tables = data || []; }
+  render();
+}
 function setBr(b) { ST.br = b; render(); }
 async function done(id) {
   if (!confirm('Payment received? This ends the table session.')) return;
