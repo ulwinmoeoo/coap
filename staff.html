@@ -27,17 +27,22 @@ const LOTTIE = {
   warn: 'https://lottie.host/b0d84624-150e-4b3e-8c04-0f42b6a468c8/z77L32826J.json'
 };
 
-function showToast(title, msg, type = 'info') {
+function showToast(title, msg, error = false) {
   const box = $('#toast-box');
   if (box.children.length > 2) box.firstChild.remove();
   const el = document.createElement('div');
-  const icons = { success: '✓', error: '!', info: '🔔' };
-  el.className = `toast ${type}`;
-  el.innerHTML = `<div class="toast-ico">${icons[type] || '🔔'}</div>
-    <div class="toast-body"><div class="toast-title">${esc(title)}</div><div class="toast-msg">${esc(msg)}</div></div>
-    <div class="toast-bar"></div>`;
+  el.className = `toast-card ${error ? 'error' : ''}`;
+  el.innerHTML = `
+    <div class="toast-thumb">${error ? '⚠️' : '🔔'}</div>
+    <div class="toast-info">
+      <div class="toast-title">${esc(title)}</div>
+      <div class="toast-sub">${esc(msg)}</div>
+    </div>
+    <div class="toast-check">${error ? '!' : '✓'}</div>
+    <div class="toast-bar"></div>
+  `;
   box.appendChild(el);
-  setTimeout(() => { el.classList.add('hide'); setTimeout(() => el.remove(), 280); }, 2800);
+  setTimeout(() => { el.classList.add('hide'); setTimeout(() => el.remove(), 280); }, 2600);
 }
 
 function showConfirm({ title, text, lottieUrl = LOTTIE.warn, danger = false, okText = 'Confirm' }) {
@@ -45,7 +50,7 @@ function showConfirm({ title, text, lottieUrl = LOTTIE.warn, danger = false, okT
     const root = $('#modal-root');
     root.innerHTML = `<div class="modal-backdrop" id="m-bg">
       <div class="modal-card">
-        <dotlottie-player src="${lottieUrl}" background="transparent" speed="1" style="width:95px;height:95px" loop autoplay></dotlottie-player>
+        <dotlottie-player src="${lottieUrl}" background="transparent" speed="1" style="width:92px;height:92px" loop autoplay></dotlottie-player>
         <div class="modal-title">${esc(title)}</div>
         <div class="modal-text">${esc(text)}</div>
         <div class="modal-actions">
@@ -81,7 +86,7 @@ function loginView(err) {
 async function login() {
   const { error } = await sb.auth.signInWithPassword({ email: $('#em').value.trim(), password: $('#pw').value });
   if (error) return loginView('Wrong email or password.');
-  showToast('Welcome back!', 'Signed in successfully.', 'success');
+  showToast('Welcome back!', 'Signed in successfully.');
   boot();
 }
 async function logout() { await sb.auth.signOut(); location.reload(); }
@@ -157,7 +162,7 @@ function kitchen() {
 }
 async function adv(id, st) {
   await sb.from('orders').update({ status: st }).eq('id', id);
-  showToast('Updated', `Order #${id} → ${st}`, 'success');
+  showToast('Updated', `Order #${id} → ${st}`);
   refresh();
 }
 
@@ -214,14 +219,14 @@ async function done(id) {
   });
   if (!ok) return;
   const { error } = await sb.rpc('close_session', { p_session_id: id });
-  if (error) return showToast('Error', error.message, 'error');
-  showToast('Session Closed', 'Table is now ready.', 'success');
+  if (error) return showToast('Error', error.message, true);
+  showToast('Session Closed', 'Table is now ready.');
   refresh();
 }
 
 async function upd(id, patch) {
   await sb.from('menu_items').update(patch).eq('id', id);
-  showToast('Saved', 'Menu item updated.', 'success');
+  showToast('Saved', 'Menu item updated.');
   await loadMenu(); render();
 }
 
@@ -235,15 +240,15 @@ async function delItem(id) {
   });
   if (!ok) return;
   await sb.from('menu_items').delete().eq('id', id);
-  showToast('Deleted', 'Menu item removed.', 'info');
+  showToast('Deleted', 'Menu item removed.');
   await loadMenu(); render();
 }
 
 async function addItem() {
   const n = $('#an').value.trim(), p = +$('#ap').value;
-  if (!n || !p) return showToast('Missing Info', 'Enter both name and price.', 'error');
+  if (!n || !p) return showToast('Missing Info', 'Enter both name and price.', true);
   await sb.from('menu_items').insert({ category_id: +$('#ac').value, name: n, name_th: $('#at').value.trim() || null, price: p, image_url: $('#ai').value.trim() || null });
-  showToast('Added', `${n} added to menu.`, 'success');
+  showToast('Added', `${n} added to menu.`);
   await loadMenu(); render();
 }
 boot();
