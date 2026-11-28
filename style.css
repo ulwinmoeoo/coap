@@ -41,6 +41,10 @@
     --shadow-lg: 0 24px 48px -12px rgba(0, 0, 0, 0.78);
   }
 }
+.chips {
+  justify-content: center;
+  flex-wrap: wrap;
+}
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
@@ -380,6 +384,8 @@ h2 { font-size: 17px; font-weight: 700; margin: 18px 0 10px; color: var(--tx); d
   font-weight: 700;
   white-space: nowrap;
 }
+const canSwitch = o.status === 'new' && o.order_type !== 'take_away';
+
 .badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .badge.r { background: var(--ok-soft); color: var(--ok); }
 .badge.b { background: var(--err-soft); color: var(--err); }
