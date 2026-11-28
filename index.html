@@ -91,8 +91,9 @@ if (!LANGS.some(x => x.code === LANG)) LANG = 'en';
 const I18N = {
   en: {
     table: 'Table', menu: 'Menu', myOrders: 'My orders', all: 'All', add: '+ Add',
-    added: 'Added', cart: 'Cart', notePH: 'Note for this item (e.g. no spicy, no ice)...',
-    sendOrder: 'Send order', sent: 'Order sent!',
+    added: 'Added', cart: 'Your cart', closeCart: '× Close', viewCart: 'View cart',
+    notePH: 'Note for this dish (optional)...', total: 'Total',
+    sendOrder: 'Place order 🚀', sent: 'Order sent!',
     billRequestedBannerTitle: 'Bill requested',
     billRequestedBannerText: 'New orders are paused while preparing your bill.',
     noOrders: 'No orders yet.', callBill: 'Call for the bill',
@@ -119,8 +120,9 @@ const I18N = {
   },
   th: {
     table: 'โต๊ะ', menu: 'เมนู', myOrders: 'ออเดอร์ของฉัน', all: 'ทั้งหมด', add: '+ เพิ่ม',
-    added: 'เพิ่มแล้ว', cart: 'ตะกร้า', notePH: 'หมายเหตุสำหรับรายการนี้ (เช่น ไม่เผ็ด ไม่เอาน้ำแข็ง)...',
-    sendOrder: 'ส่งออเดอร์', sent: 'ส่งออเดอร์แล้ว!',
+    added: 'เพิ่มแล้ว', cart: 'ตะกร้าของคุณ', closeCart: '× ปิด', viewCart: 'ดูตะกร้า',
+    notePH: 'หมายเหตุสำหรับรายการนี้ (ไม่บังคับ)...', total: 'ยอดรวม',
+    sendOrder: 'สั่งอาหาร 🚀', sent: 'ส่งออเดอร์แล้ว!',
     billRequestedBannerTitle: 'ขอเช็กบิลแล้ว',
     billRequestedBannerText: 'หยุดรับออเดอร์ใหม่ชั่วคราวระหว่างเตรียมบิล',
     noOrders: 'ยังไม่มีออเดอร์', callBill: 'เรียกเช็กบิล',
@@ -147,8 +149,9 @@ const I18N = {
   },
   my: {
     table: 'စားပွဲ', menu: 'မီနူး', myOrders: 'ကျွန်ုပ်၏ အမှာများ', all: 'အားလုံး', add: '+ ထည့်မည်',
-    added: 'ထည့်ပြီးပါပြီ', cart: 'ခြင်းတောင်း', notePH: 'ဤဟင်း/အရည်အတွက် Note (ဥပမာ - အစပ်လျော့၊ ရေခဲမထည့်ပါ)...',
-    sendOrder: 'Order တင်မည်', sent: 'Order တင်ပြီးပါပြီ!',
+    added: 'ထည့်ပြီးပါပြီ', cart: 'သင့်ခြင်းတောင်း', closeCart: '× ပိတ်မည်', viewCart: 'ခြင်းတောင်းကြည့်ရန်',
+    notePH: 'ဤဟင်း/အရည်အတွက် Note (မထည့်လည်းရပါသည်)...', total: 'စုစုပေါင်း',
+    sendOrder: 'Order တင်မည် 🚀', sent: 'Order တင်ပြီးပါပြီ!',
     billRequestedBannerTitle: 'ဘေလ် တောင်းထားသည်',
     billRequestedBannerText: 'ဘေလ်ပြင်ဆင်နေစဉ် Order အသစ်များ ခေတ္တရပ်ထားပါသည်။',
     noOrders: 'အမှာ မရှိသေးပါ။', callBill: 'ဘေလ် တောင်းမည်',
@@ -175,8 +178,9 @@ const I18N = {
   },
   ru: {
     table: 'Стол', menu: 'Меню', myOrders: 'Мои заказы', all: 'Все', add: '+ Добавить',
-    added: 'Добавлено', cart: 'Корзина', notePH: 'Примечание к блюду (напр.: без острого, без льда)...',
-    sendOrder: 'Отправить заказ', sent: 'Заказ отправлен!',
+    added: 'Добавлено', cart: 'Ваша корзина', closeCart: '× Закрыть', viewCart: 'Корзина',
+    notePH: 'Примечание к блюду (необязательно)...', total: 'Итого',
+    sendOrder: 'Оформить заказ 🚀', sent: 'Заказ отправлен!',
     billRequestedBannerTitle: 'Счёт запрошен',
     billRequestedBannerText: 'Новые заказы временно приостановлены при подготовке счёта.',
     noOrders: 'Заказов пока нет.', callBill: 'Позвать за счётом',
@@ -214,7 +218,7 @@ function langBarHtml() {
   return `<div class="lang-bar">${LANGS.map(l => `<button class="lang-btn ${LANG === l.code ? 'on' : ''}" onclick="setLang('${l.code}')">${esc(l.label)}</button>`).join('')}</div>`;
 }
 
-let S = null, cats = [], menu = [], cart = [], tab = 'menu', cat = 0, pollTimer = null;
+let S = null, cats = [], menu = [], cart = [], tab = 'menu', cat = 0, pollTimer = null, cartOpen = false;
 const orderStatusById = new Map();
 let notiInitialized = false;
 
@@ -342,8 +346,50 @@ function renderMsg(h, p, lottieUrl = '', emoji = '🍽') {
   $('#app').innerHTML = `<div class="center">${media}<h1>${esc(h)}</h1><p class="mu">${esc(p)}</p></div>`;
 }
 
+function renderCartDrawer() {
+  const root = $('#modal-root');
+  if (!cartOpen || !cart.length || S?.status === 'bill_requested') {
+    root.innerHTML = '';
+    return;
+  }
+  const total = cart.reduce((s, x) => s + x.price * x.qty, 0);
+  root.innerHTML = `<div class="modal-backdrop" id="cart-bg" style="align-items:flex-end">
+    <div class="modal-card" style="width:100%;max-width:520px;text-align:left;border-radius:18px 18px 0 0;padding:18px">
+      <div class="row" style="margin-bottom:12px">
+        <b style="font-size:20px">${esc(t('cart'))}</b>
+        <button type="button" class="btn g sm" id="cart-close">${esc(t('closeCart'))}</button>
+      </div>
+      <div style="max-height:52vh;overflow:auto">
+        ${cart.map(x => `<div style="padding:10px 0;border-bottom:1px solid var(--ln,#e5e7eb)">
+          <div class="row" style="align-items:center">
+            <div>
+              <div><b>${esc(x.name)}</b></div>
+              <div class="mu">${money(x.price)}</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px">
+              <button type="button" class="btn g sm" onclick="chg(${x.id},-1)">−</button>
+              <b>${x.qty}</b>
+              <button type="button" class="btn g sm" onclick="chg(${x.id},1)">+</button>
+            </div>
+          </div>
+          <input class="in" type="text" maxlength="200" style="margin-top:8px;padding:8px 10px;font-size:13px" placeholder="${esc(t('notePH'))}" value="${esc(x.note || '')}" oninput="setItemNote(${x.id}, this.value)">
+        </div>`).join('')}
+      </div>
+      <div class="row" style="margin-top:14px">
+        <span class="mu" style="font-size:16px">${esc(t('total'))}</span>
+        <b style="font-size:20px">${money(total)}</b>
+      </div>
+      <button type="button" class="btn w" style="margin-top:12px;padding:13px;font-size:16px" onclick="send()">${esc(t('sendOrder'))}</button>
+    </div>
+  </div>`;
+  const closeDrawer = () => { cartOpen = false; renderCartDrawer(); };
+  $('#cart-close').onclick = closeDrawer;
+  $('#cart-bg').onclick = e => { if (e.target.id === 'cart-bg') closeDrawer(); };
+}
+
 function render() {
   const isBillRequested = S.status === 'bill_requested';
+  if (isBillRequested) cartOpen = false;
   const notiGranted = ('Notification' in window) && Notification.permission === 'granted';
   const h = `<div class="hd"><div><b>${esc(S.branch)}</b><div class="mu">${esc(t('table'))} ${esc(S.table)}</div></div><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><button class="btn g sm" onclick="enableCustomerNoti()">${notiGranted ? '🔔 ' : ''}${esc(t('notiBtn'))}</button>${isBillRequested ? `<span class="badge req">● ${esc(t('billRequestedBannerTitle'))}</span>` : `<span class="badge ok">● Active</span>`}</div></div>`;
   const tabs = `<div class="tabs"><button class="${tab === 'menu' ? 'on' : ''}" onclick="tab='menu';render()">${esc(t('menu'))}</button><button class="${tab === 'orders' ? 'on' : ''}" onclick="tab='orders';render()">${esc(t('myOrders'))} (${S.orders.length})</button></div>`;
@@ -351,6 +397,7 @@ function render() {
     ? `<div class="bill-banner"><b>🧾 ${esc(t('billRequestedBannerTitle'))}</b><div class="mu">${esc(t('billRequestedBannerText'))}</div></div>`
     : '';
   $('#app').innerHTML = h + langBarHtml() + tabs + billBanner + (tab === 'menu' ? menuHtml() : ordersHtml());
+  renderCartDrawer();
 }
 
 function menuHtml() {
@@ -365,12 +412,13 @@ function menuHtml() {
   cats.filter(c => byCat[c.id]).forEach(c => {
     body += `<h2>${esc(c.name)}</h2><div class="grid">${byCat[c.id].map(m => {
       const inCart = cart.find(x => x.id === m.id);
-      return `<div class="card">${m.image_url ? `<img class="thumb" src="${esc(m.image_url)}" alt="">` : `<div class="thumb ph">🍽</div>`}<div class="body"><div class="name">${esc(m.name)}</div><div class="sub">${esc(m.name_th || '')}</div><div class="row"><span class="pr">${money(m.price)}</span><button class="btn ${isBillRequested ? 'g' : ''} sm" ${isBillRequested ? 'disabled' : `onclick="add(${m.id})"`}>${inCart ? `${esc(t('added'))} (${inCart.qty})` : esc(t('add'))}</button></div></div></div>`;
+      return `<div class="card">${m.image_url ? `<img class="thumb" src="${esc(m.image_url)}" alt="">` : `<div class="thumb ph">🍽</div>`}<div class="body"><div class="name">${esc(m.name)}</div><div class="sub">${esc(m.name_th || '')}</div><div class="row"><span class="pr">${money(m.price)}</span>${inCart ? `<div style="display:flex;align-items:center;gap:6px"><button class="btn g sm" ${isBillRequested ? 'disabled' : `onclick="chg(${m.id},-1)"`}>−</button><b>${inCart.qty}</b><button class="btn g sm" ${isBillRequested ? 'disabled' : `onclick="chg(${m.id},1)"`}>+</button></div>` : `<button class="btn ${isBillRequested ? 'g' : ''} sm" ${isBillRequested ? 'disabled' : `onclick="add(${m.id})"`}>${esc(t('add'))}</button>`}</div></div></div>`;
     }).join('')}</div>`;
   });
   const total = cart.reduce((s, x) => s + x.price * x.qty, 0);
+  const count = cart.reduce((s, x) => s + x.qty, 0);
   const bar = (!isBillRequested && cart.length)
-    ? `<div class="bar"><div class="bar-inner"><div class="cart-list">${cart.map(x => `<div class="cart-item"><div class="cart-item-top"><span><b>${x.qty}x</b> ${esc(x.name)}</span><span><button class="btn g sm" onclick="chg(${x.id},-1)">−</button> <button class="btn g sm" onclick="chg(${x.id},1)">+</button></span></div><input class="item-note-in" type="text" maxlength="200" placeholder="${esc(t('notePH'))}" value="${esc(x.note || '')}" oninput="setItemNote(${x.id}, this.value)"></div>`).join('')}</div><div class="row"><span class="mu">${esc(t('cart'))} (${cart.reduce((s, x) => s + x.qty, 0)})</span><span class="tot">${money(total)}</span></div><button class="btn w" style="margin-top:8px" onclick="send()">${esc(t('sendOrder'))}</button></div></div>`
+    ? `<div class="bar"><div class="bar-inner"><button type="button" class="btn w" style="display:flex;justify-content:space-between;align-items:center;padding:13px 16px;font-size:15px" onclick="cartOpen=true;renderCartDrawer()"><span>🛒 ${esc(t('viewCart'))} · ${count}</span><b>${money(total)}</b></button></div></div>`
     : '';
   return chips + body + bar;
 }
@@ -407,6 +455,7 @@ function add(id) {
 function chg(id, d) {
   const e = cart.find(x => x.id === id); if (!e) return;
   e.qty += d; if (e.qty <= 0) cart = cart.filter(x => x.id !== id);
+  if (!cart.length) cartOpen = false;
   render();
 }
 function setItemNote(id, val) {
@@ -420,7 +469,7 @@ async function send() {
     p_items: cart.map(x => ({ id: x.id, qty: x.qty, note: (x.note || '').trim() || null }))
   });
   if (error) return showToast('Order failed', error.message, true);
-  cart = []; tab = 'orders';
+  cart = []; cartOpen = false; tab = 'orders';
   showToast('✓', t('sent'));
   await refresh();
 }
