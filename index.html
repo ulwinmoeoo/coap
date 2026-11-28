@@ -264,6 +264,13 @@ const I18N = {
 };
 
 const t = k => (I18N[LANG] && I18N[LANG][k]) || I18N.en[k] || k;
+Object.entries({
+  en: { callStaff: 'Call staff', callStaffSent: 'Staff notified — someone will come to your table.', callStaffWait: 'Staff notified', callStaffAgain: 'Please wait a moment before calling again.', callStaffFailed: 'Could not call staff' },
+  th: { callStaff: 'เรียกพนักงาน', callStaffSent: 'แจ้งพนักงานแล้ว กรุณารอสักครู่', callStaffWait: 'แจ้งพนักงานแล้ว', callStaffAgain: 'กรุณารอสักครู่ก่อนเรียกอีกครั้ง', callStaffFailed: 'เรียกพนักงานไม่สำเร็จ' },
+  my: { callStaff: 'ဝန်ထမ်းခေါ်မည်', callStaffSent: 'ဝန်ထမ်းကို အကြောင်းကြားပြီးပါပြီ။ ခဏစောင့်ပါ။', callStaffWait: 'အကြောင်းကြားပြီး', callStaffAgain: 'ထပ်မခေါ်ခင် ခဏစောင့်ပါ။', callStaffFailed: 'ဝန်ထမ်းခေါ်၍ မရပါ' },
+  ru: { callStaff: 'Позвать персонал', callStaffSent: 'Персонал уведомлён — скоро подойдут.', callStaffWait: 'Персонал уведомлён', callStaffAgain: 'Подождите немного перед повторным вызовом.', callStaffFailed: 'Не удалось позвать персонал' }
+}).forEach(([l, o]) => { if (I18N[l]) Object.assign(I18N[l], o); });
+let callCooldownUntil = 0;
 function setLang(code) {
   if (!I18N[code]) return;
   LANG = code;
@@ -461,7 +468,7 @@ function render() {
   if (isBillRequested) cartOpen = false;
   const notiGranted = ('Notification' in window) && Notification.permission === 'granted';
   const topBar = `<div class="top"><b>${esc(S.branch)}</b><button type="button" class="btn g sm" onclick="enableCustomerNoti()">${notiGranted ? '🔔 ' : ''}${esc(t('notiBtn'))}</button><span class="badge ${isBillRequested ? 'b' : 'r'}">${isBillRequested ? esc(t('billRequestedBannerTitle')) : 'Active'}</span></div>`;
-  const headerCard = `<div class="header-bar"><div><div class="header-title">🍽 ${esc(S.branch)}</div><div class="header-sub">${esc(t('table'))} ${esc(S.table)}</div></div><span class="badge ${isBillRequested ? 'b' : 'r'}">${isBillRequested ? esc(t('billRequestedBannerTitle')) : 'Open'}</span></div>`;
+  const headerCard = `<div class="header-bar"><div><div class="header-title">🍽 ${esc(S.branch)}</div><div class="header-sub">${esc(t('table'))} ${esc(S.table)}</div></div><div style="display:flex;align-items:center;gap:6px"><button type="button" class="btn g sm" ${callCooldownUntil > Date.now() ? 'disabled' : ''} onclick="callStaff()">${callCooldownUntil > Date.now() ? '✓ ' + esc(t('callStaffWait')) : '🔔 ' + esc(t('callStaff'))}</button><span class="badge ${isBillRequested ? 'b' : 'r'}">${isBillRequested ? esc(t('billRequestedBannerTitle')) : 'Open'}</span></div></div>`;
   const segTabs = `<div class="seg-tabs"><button type="button" class="seg-btn ${tab === 'menu' ? 'on' : ''}" onclick="tab='menu';render()">${esc(t('menu'))}</button><button type="button" class="seg-btn ${tab === 'orders' ? 'on' : ''}" onclick="tab='orders';render()">${esc(t('myOrders'))} (${S.orders.length})</button></div>`;
   const billBanner = isBillRequested
     ? `<div class="bill-alert"><b>🧾 ${esc(t('billRequestedBannerTitle'))}</b><div class="mu">${esc(t('billRequestedBannerText'))}</div></div>`
@@ -576,6 +583,18 @@ async function bill() {
   if (error) return showToast('Bill request failed', error.message, true);
   showToast(t('billSent'), '', false, '', '🧾');
   await refresh();
+}
+
+async function callStaff() {
+  if (callCooldownUntil > Date.now()) return showToast(t('callStaffWait'), t('callStaffAgain'), false, '', '🔔');
+  const tok = activeSessionToken();
+  const { data, error } = await sb.rpc('call_staff', { p_session: tok });
+  if (error) return showToast(t('callStaffFailed'), error.message, true);
+  if (!data) return showToast(t('callStaffWait'), t('callStaffAgain'), false, '', '🔔');
+  callCooldownUntil = Date.now() + 30000;
+  showToast(t('callStaffSent'), '', false, '', '🔔');
+  render();
+  setTimeout(render, 30500);
 }
 
 boot();

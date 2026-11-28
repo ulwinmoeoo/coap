@@ -4,6 +4,15 @@ window.addEventListener('error', (e) => {
 
 let liveTypeFilter = 'all';
 
+const CALL_I18N = {
+  en: { callingStaff: 'Calling staff', ackCall: 'On my way' },
+  th: { callingStaff: 'เรียกพนักงาน', ackCall: 'กำลังไป' },
+  my: { callingStaff: 'ဝန်ထမ်းခေါ်နေသည်', ackCall: 'လာပါပြီ' },
+  zh: { callingStaff: '呼叫服务员', ackCall: '马上到' },
+  ru: { callingStaff: 'Вызов персонала', ackCall: 'Иду' }
+};
+Object.keys(CALL_I18N).forEach(l => { if (!I18N[l]) I18N[l] = {}; Object.assign(I18N[l], CALL_I18N[l]); });
+
 async function boot() {
   if (!sb) return;
   try {
@@ -155,7 +164,7 @@ async function refresh() {
     } else {
       let { data, error } = await withTimeout(
         sb.from('sessions')
-          .select('id,status,order_type,opened_at,tables(label,branch_id,branches(name)),orders(id,status,order_type,table_label,created_at,order_items(id,name,price,qty,returned_qty,note))')
+          .select('id,status,order_type,staff_called_at,opened_at,tables(label,branch_id,branches(name)),orders(id,status,order_type,table_label,created_at,order_items(id,name,price,qty,returned_qty,note))')
           .neq('status', 'closed').order('opened_at'),
         6000
       );
@@ -172,9 +181,15 @@ async function refresh() {
       if (ST.tab === 'menu' && !document.activeElement?.closest('.ar,#addf')) await loadMenu();
     }
     notifyStaffChanges();
+    notifyStaffCalls();
+    lastSyncErr = '';
     if (!document.activeElement?.closest('.in,.ar,.lang-select')) render();
-  } catch (e) {}
+  } catch (e) {
+    const m = (e && e.message) || String(e);
+    if (m !== lastSyncErr) { lastSyncErr = m; showToast('Sync error', m, true); }
+  }
 }
+let lastSyncErr = '';
 
 function head() {
   const granted = ('Notification' in window) && Notification.permission === 'granted';
@@ -260,6 +275,7 @@ function liveView() {
     const tyOk = liveTypeFilter === 'all' || sessType(s) === liveTypeFilter;
     return brOk && tyOk;
   });
+  l.sort((a, b) => (b.staff_called_at ? 1 : 0) - (a.staff_called_at ? 1 : 0));
   if (!l.length) h += `<div class="card"><p class="mu" style="margin:0">${esc(t('noOpenTables'))}</p></div>`;
   l.forEach(s => {
     const os = (s.orders || []).sort((a, b) => a.id - b.id);
@@ -267,7 +283,8 @@ function liveView() {
     const heading = stype === 'take_away'
       ? `${esc(s.tables.branches.name)} · ${esc(os[0]?.table_label || t('takeAway'))}`
       : `${esc(s.tables.branches.name)} · ${esc(t('table'))} ${esc(s.tables.label)}`;
-    h += `<div class="card"><div class="row"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b>${heading}</b>${orderTypeBadge(stype)}</div>${s.status === 'bill_requested' ? `<span class="badge b">${esc(t('billReq'))}</span>` : `<span class="badge">${esc(t('open'))}</span>`}</div>
+    h += `<div class="card"><div class="row"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b>${heading}</b>${orderTypeBadge(stype)}${s.staff_called_at ? `<span class="badge b">🔔 ${esc(t('callingStaff'))}</span>` : ''}</div>${s.status === 'bill_requested' ? `<span class="badge b">${esc(t('billReq'))}</span>` : `<span class="badge">${esc(t('open'))}</span>`}</div>
+    ${s.staff_called_at ? `<button class="btn ok sm w" style="margin:6px 0" onclick="ackCall('${s.id}')">✓ ${esc(t('ackCall'))}</button>` : ''}
     ${os.map(o => `<div style="border-bottom:1px solid var(--ln);padding:8px 0"><div class="row"><span><b>#${o.id}</b> ${orderTypeBadge(o.order_type || stype)} <span class="badge ${o.status === 'serving' ? 'r' : ''}">${esc(o.status)}</span></span>${NEXT[o.status] ? `<button class="btn g sm" onclick="adv(${o.id},'${NEXT[o.status]}')">${esc(B[o.status])}</button>` : ''}</div>
       ${o.order_items.map(i => `<div class="row" style="align-items:flex-start"><span class="mu"><b>${remaining(i)}x</b> ${esc(i.name)}${i.returned_qty ? ` <span class="badge b">${i.returned_qty} ${esc(t('returnedTag'))}</span>` : ''}${i.note ? `<div style="font-size:12px;margin-top:2px">📝 ${esc(i.note)}</div>` : ''}</span>${remaining(i) > 0 ? `<button class="btn g sm" onclick="returnItem(${i.id})">↩ ${esc(t('returnBtn'))}</button>` : ''}</div>`).join('')}</div>`).join('') || `<p class="mu">${esc(t('noOrdersYet'))}</p>`}
     <div class="row" style="margin-top:6px"><b>${esc(t('total'))}</b><span class="tot">${money(sessTotal(s))}</span></div>
@@ -278,9 +295,12 @@ function liveView() {
 
 function qrView() {
   const base = new URL('./', location.href).href;
-  return `<p class="mu noprint">${esc(t('qrHint'))}</p><button class="btn noprint" onclick="window.print()">${esc(t('printQr'))}</button><div class="grid" style="margin-top:10px">${(ST.tables || []).map(tb => {
-    const q = qrcode(0, 'M'); q.addData(base + '?t=' + tb.token); q.make();
-    return `<div class="card" style="text-align:center"><img src="${q.createDataURL(6, 2)}" alt="QR" style="width:100%;max-width:200px;image-rendering:pixelated"><br><b>${esc(tb.branches.name)} · ${esc(t('table'))} ${esc(tb.label)}</b></div>`;
+  const list = (ST.tables || []).filter(tb => ST.br === 0 || tb.branch_id === ST.br);
+  return `<div class="noprint">${branchChips()}<p class="mu">${esc(t('qrHint'))}</p><button class="btn" onclick="window.print()">${esc(t('printQr'))}</button></div>
+  <div class="qr-grid">${list.map(tb => {
+    const q = qrcode(0, 'H'); q.addData(base + '?t=' + tb.token); q.make();
+    return `<div class="qr-card"><div class="qr-br">${esc(tb.branches.name)}</div><div class="qr-no">${esc(tb.label)}</div>
+      <img src="${q.createDataURL(8, 4)}" alt="QR"><div class="qr-sc">SCAN · สั่งอาหาร · မှာယူရန် · 扫码点餐</div></div>`;
   }).join('')}</div>`;
 }
 
@@ -369,7 +389,7 @@ async function tab(k) {
     if (k === 'dash') await loadDash();
     if (k === 'menu') await loadMenu();
     if (k === 'qr') {
-      const { data } = await sb.from('tables').select('id,label,token,branches(name)').order('id');
+      const { data } = await sb.from('tables').select('id,label,token,branch_id,branches(name)').order('id');
       ST.tables = data || [];
     }
   } catch (e) {}
@@ -452,6 +472,29 @@ async function addItem() {
   showToast('✓', n);
   await loadMenu();
   render();
+}
+
+const seenCalls = {};
+let callsInit = false;
+function notifyStaffCalls() {
+  if (!ME || ME.role !== 'admin') return;
+  (ST.sess || []).forEach(s => {
+    const cur = s.staff_called_at || null;
+    if (callsInit && cur && cur !== seenCalls[s.id]) {
+      const tbl = `${s.tables?.branches?.name || ''} · ${t('table')} ${s.tables?.label || ''}`.trim();
+      sendWebPush('🔔 ' + t('callingStaff'), tbl, 'call-' + s.id, 'bill');
+      showToast('🔔 ' + t('callingStaff'), tbl);
+    }
+    seenCalls[s.id] = cur;
+  });
+  callsInit = true;
+}
+async function ackCall(id) {
+  getAudioCtx();
+  const { data, error } = await sb.rpc('ack_staff_call', { p_session_id: id });
+  if (error || !data) return showToast('Failed', error ? error.message : 'Not allowed (admin + 2FA required).', true);
+  seenCalls[id] = null;
+  refresh();
 }
 
 boot();
