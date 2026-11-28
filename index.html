@@ -7,9 +7,13 @@
 <script src="https://unpkg.com/@dotlottie/player-component@2.7.12/dist/dotlottie-player.mjs" type="module"></script>
 <script src="config.js"></script>
 <style>
-.lang-wrap{display:inline-flex;align-items:center;gap:6px;margin:6px 0 10px}
-.lang-flag{font-size:18px;line-height:1}
-.lang-select{padding:6px 10px;border-radius:10px;border:1px solid var(--ln);background:var(--card,#181c26);color:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.lang-row{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
+.lang-chip{padding:5px 10px;border-radius:999px;border:1px solid var(--ln);background:var(--card,#181c26);color:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.lang-chip.on{background:var(--ac,#ff7a00);color:#fff;border-color:transparent}
+.note-box{margin-top:10px}
+.note-lbl{display:block;font-size:13px;font-weight:600;margin-bottom:4px;color:var(--mu)}
+.note-ta{width:100%;min-height:66px;padding:10px;border:1px solid var(--ln);border-radius:10px;background:var(--card);color:inherit;font:inherit;resize:vertical}
+.ord-note{margin-top:6px;padding:7px 10px;border-radius:8px;background:var(--tile);color:var(--tx);font-size:13px}
 </style>
 </head><body>
 <div id="toast-box"></div>
@@ -28,11 +32,10 @@ const EM = ['🥗','🍛','🍚','🥟','🍲','🍗','🥬','🥤','🧋'];
 const T = new URLSearchParams(location.search).get('t');
 
 const LANGS = [
-  { code: 'en', flag: '🇺🇸', label: 'English (EN)' },
-  { code: 'th', flag: '🇹🇭', label: 'ไทย (TH)' },
-  { code: 'my', flag: '🇲🇲', label: 'မြန်မာ (MY)' },
-  { code: 'zh', flag: '🇨🇳', label: '中文 (ZH)' },
-  { code: 'ru', flag: '🇷🇺', label: 'Русский (RU)' }
+  { code: 'en', label: 'EN' },
+  { code: 'th', label: 'ไทย' },
+  { code: 'my', label: 'မြန်မာ' },
+  { code: 'ru', label: 'RU' }
 ];
 
 const I18N = {
@@ -62,6 +65,8 @@ const I18N = {
     grandTotal: 'Grand Total',
     callBill: '🧾 Call for the bill',
     yourCart: 'Your cart',
+    noteLabel: 'Order note (optional)',
+    notePlaceholder: 'e.g. less spicy, extra ice...',
     close: '✕ Close',
     total: 'Total',
     placeOrder: 'Place order 🚀',
@@ -111,6 +116,8 @@ const I18N = {
     grandTotal: 'ยอดรวมทั้งหมด',
     callBill: '🧾 เรียกเช็กบิล',
     yourCart: 'ตะกร้าของคุณ',
+    noteLabel: 'หมายเหตุสำหรับออเดอร์ (ไม่บังคับ)',
+    notePlaceholder: 'เช่น ไม่เผ็ด/เผ็ดน้อย น้ำแข็งเยอะ...',
     close: '✕ ปิด',
     total: 'รวม',
     placeOrder: 'ยืนยันสั่งอาหาร 🚀',
@@ -160,6 +167,8 @@ const I18N = {
     grandTotal: 'စုစုပေါင်း ကျသင့်ငွေ',
     callBill: '🧾 ဘေလ် တောင်းမည်',
     yourCart: 'သင့် ခြင်းတောင်း',
+    noteLabel: 'Order မှတ်ချက် (မထည့်လည်း ရသည်)',
+    notePlaceholder: 'ဥပမာ - အစပ်လျှော့ပေးပါ၊ ရေခဲများများ...',
     close: '✕ ပိတ်မည်',
     total: 'စုစုပေါင်း',
     placeOrder: 'အမှာတင်မည် 🚀',
@@ -182,55 +191,6 @@ const I18N = {
     stCooking: 'ချက်ပြုတ်နေသည်',
     stServing: 'ချပေးနေသည်',
     addedSub: 'အမှာစာရင်းထဲ ထည့်ပြီးပါပြီ'
-  },
-  zh: {
-    loading: '正在加载菜单...',
-    scanTitle: '扫描二维码',
-    scanSub: '请扫描您餐桌上的二维码开始点餐。',
-    invalidTitle: '二维码无效',
-    invalidSub: '请联系工作人员寻求帮助。',
-    bootErrTitle: '无法加载菜单',
-    bootErrSub: '请检查网络连接或重新扫描餐桌二维码。',
-    retry: '重试',
-    table: '餐桌',
-    testBtn: '🔔 测试',
-    allowBtn: '🔔 允许',
-    active: '进行中',
-    billRequested: '已结账申请',
-    menu: '菜单',
-    myOrders: '我的订单',
-    billPausedTitle: '🧾 已申请结账',
-    billPausedSub: '准备账单期间暂停新增点餐。',
-    billWaitSub: '请稍候，工作人员即将为您服务。',
-    all: '全部',
-    add: '+ 添加',
-    viewCart: '🛒 查看购物车',
-    noOrdersYet: '还没有订单，快从菜单中选择美食吧！',
-    grandTotal: '总计金额',
-    callBill: '🧾 呼叫结账',
-    yourCart: '您的购物车',
-    close: '✕ 关闭',
-    total: '合计',
-    placeOrder: '提交订单 🚀',
-    cancel: '取消',
-    confirmOrderTitle: '确认提交此订单吗？',
-    confirmOrderBtn: '确认下单',
-    orderFailed: '下单失败',
-    orderFailedSub: '无法提交订单，请重试或联系工作人员。',
-    orderSentTitle: '订单已发送！',
-    orderSentSub: '厨房已收到您的订单。',
-    ok: '好的',
-    callBillTitle: '确认呼叫结账吗？',
-    callBillSub: '工作人员将前往您的餐桌，申请结账后将无法继续点餐。',
-    callBillBtn: '申请结账',
-    billSentToast: '已申请结账',
-    billSentSub: '请稍候，工作人员即将到来。',
-    thankYouTitle: '谢谢惠顾！🙏',
-    thankYouSub: '本桌用餐已结束。如需再次点餐，请重新扫描二维码。',
-    stNew: '已接单',
-    stCooking: '制作中',
-    stServing: '上菜中',
-    addedSub: '已加入订单'
   },
   ru: {
     loading: 'Загрузка меню...',
@@ -258,6 +218,8 @@ const I18N = {
     grandTotal: 'Итого к оплате',
     callBill: '🧾 Позвать для счёта',
     yourCart: 'Ваш заказ',
+    noteLabel: 'Примечание к заказу (необязательно)',
+    notePlaceholder: 'напр.: меньше острого, больше льда...',
     close: '✕ Закрыть',
     total: 'Итого',
     placeOrder: 'Оформить заказ 🚀',
@@ -289,19 +251,13 @@ try {
   if (l && I18N[l]) savedLang = l;
 } catch (e) {}
 
-const S = {tok:null, branch:'', table:'', menu:[], cats:[], cart:{}, cat:0, tab:'menu', data:null, sheet:false, err:'', lang:savedLang};
+const S = {tok:null, branch:'', table:'', menu:[], cats:[], cart:{}, note:'', cat:0, tab:'menu', data:null, sheet:false, err:'', lang:savedLang};
 const t = k => (I18N[S.lang] && I18N[S.lang][k]) || I18N.en[k] || k;
 const lblStatus = () => ({ new: t('stNew'), cooking: t('stCooking'), serving: t('stServing') });
 const view = h => { const el = $('#app'); if (el) el.innerHTML = h; };
 
 function langBarHtml() {
-  const cur = LANGS.find(x => x.code === S.lang) || LANGS[0];
-  return `<div class="lang-wrap">
-    <span class="lang-flag" aria-hidden="true">${cur.flag}</span>
-    <select class="lang-select" aria-label="Language" onchange="setLang(this.value)">
-      ${LANGS.map(x => `<option value="${x.code}" ${S.lang === x.code ? 'selected' : ''}>${x.flag} ${esc(x.label)}</option>`).join('')}
-    </select>
-  </div>`;
+  return `<div class="lang-row">${LANGS.map(x => `<button type="button" class="lang-chip ${S.lang === x.code ? 'on' : ''}" onclick="setLang('${x.code}')">${x.label}</button>`).join('')}</div>`;
 }
 
 function setLang(code) {
@@ -489,12 +445,13 @@ function showItemToast({ name, price, img, emoji = '🍽️', sub = '', error = 
   setTimeout(() => { el.classList.add('hide'); setTimeout(() => el.remove(), 280); }, 2600);
 }
 
-function showConfirmModal({ title, text, lottieUrl, fallbackEmoji = '❓', items = [], total, okText = 'Confirm', showCancel = true }) {
+function showConfirmModal({ title, text, noteText = '', lottieUrl, fallbackEmoji = '❓', items = [], total, okText = 'Confirm', showCancel = true }) {
   return new Promise(resolve => {
     const root = $('#modal-root');
     const summaryHtml = items.length ? `
       <div class="summary-box">
         ${items.map(x => `<div class="summary-item"><span>${esc(x.qty)}x ${esc(x.name)}</span><b>${money(x.price * x.qty)}</b></div>`).join('')}
+        ${noteText ? `<div class="ord-note">📝 ${esc(noteText)}</div>` : ''}
         ${total !== undefined ? `<div class="summary-total"><span class="mu">${esc(t('total'))}</span><span class="tot">${money(total)}</span></div>` : ''}
       </div>` : '';
     root.innerHTML = `<div class="modal-backdrop" id="m-bg">
@@ -566,15 +523,14 @@ let initializedOrders = false;
 
 function checkCustomerOrderNotis(data) {
   const orders = (data && data.orders) || [];
+  const L = lblStatus();
   orders.forEach(o => {
     const prev = prevOrderStatus[o.id];
     if (initializedOrders && prev && prev !== o.status) {
-      if (o.status === 'cooking') {
-        sendWebPush('🍳 Order #' + o.id + ' is Cooking', `Table ${S.table} · Your food is being prepared now.`, 'ord-' + o.id);
-        showItemToast({ name: `Order #${o.id} · ${t('stCooking')}`, sub: t('orderSentSub'), emoji: '🍳' });
-      } else if (o.status === 'serving') {
-        sendWebPush('🍽️ Order #' + o.id + ' is Serving', `Table ${S.table} · Your order is on the way!`, 'ord-' + o.id);
-        showItemToast({ name: `Order #${o.id} · ${t('stServing')}`, sub: t('stServing'), emoji: '🍽️' });
+      if (o.status === 'cooking' || o.status === 'serving') {
+        const em = o.status === 'cooking' ? '🍳' : '🍽️';
+        sendWebPush(`${em} #${o.id} · ${L[o.status]}`, `${t('table')} ${S.table}`, 'ord-' + o.id);
+        showItemToast({ name: `#${o.id} · ${L[o.status]}`, sub: `${t('table')} ${S.table}`, emoji: em });
       }
     }
     prevOrderStatus[o.id] = o.status;
@@ -600,25 +556,24 @@ function centerActiveChip(smooth = true) {
     if (!bar || !activeChip) return;
     const targetLeft = activeChip.offsetLeft - (bar.clientWidth - activeChip.offsetWidth) / 2;
     const maxScroll = Math.max(0, bar.scrollWidth - bar.clientWidth);
-    const clampedLeft = Math.max(0, Math.min(targetLeft, maxScroll));
-    bar.scrollTo({
-      left: clampedLeft,
-      behavior: smooth ? 'smooth' : 'auto'
-    });
+    bar.scrollTo({ left: Math.max(0, Math.min(targetLeft, maxScroll)), behavior: smooth ? 'smooth' : 'auto' });
   };
-  requestAnimationFrame(() => {
-    run();
-    setTimeout(run, 60);
-  });
+  requestAnimationFrame(() => { run(); setTimeout(run, 60); });
 }
 
+const itemName = i => (S.lang === 'th' && i.name_th) ? i.name_th : i.name;
+const itemSub = i => S.lang === 'th' ? i.name : (i.name_th || '');
+
 function render() {
+  if (S.sheet && $('#cart-note-input')) {
+    S.note = $('#cart-note-input').value;
+  }
   const d = S.data || { status: 'open', orders: [] };
   const billing = d.status === 'bill_requested';
+  const L = lblStatus();
   const cnt = Object.values(S.cart).reduce((a, b) => a + b, 0);
   const ctot = Object.entries(S.cart).reduce((a, [id, q]) => a + q * S.menu.find(m => m.id == id).price, 0);
   const pushGranted = ('Notification' in window) && Notification.permission === 'granted';
-  const stLbl = lblStatus();
 
   let h = `<div class="wrap">
   <div class="header-bar">
@@ -627,19 +582,19 @@ function render() {
       <div class="header-sub">${esc(t('table'))} ${esc(S.table)}</div>
     </div>
     <div style="display:flex;align-items:center;gap:6px">
-      <button class="btn g sm" onclick="enableNotiAndSound()" title="Test & Enable Notifications">${pushGranted ? t('testBtn') : t('allowBtn')}</button>
-      <span class="badge ${billing ? 'b' : 'r'}">${billing ? esc(t('billRequested')) : esc(t('active'))}</span>
+      <button class="btn g sm" onclick="enableNotiAndSound()">${pushGranted ? esc(t('testBtn')) : esc(t('allowBtn'))}</button>
+      <span class="badge ${billing ? 'b' : 'r'}">${esc(billing ? t('billRequested') : t('active'))}</span>
     </div>
   </div>
   ${langBarHtml()}
   <div class="seg-tabs">
-    <button class="seg-btn ${S.tab=='menu'?'on':''}" onclick="go('menu')">${esc(t('menu'))}</button>
-    <button id="my-orders-tab" class="seg-btn ${S.tab=='orders'?'on':''}" onclick="go('orders')">${esc(t('myOrders'))} (${d.orders.length})</button>
+    <button class="seg-btn ${S.tab == 'menu' ? 'on' : ''}" onclick="go('menu')">${esc(t('menu'))}</button>
+    <button id="my-orders-tab" class="seg-btn ${S.tab == 'orders' ? 'on' : ''}" onclick="go('orders')">${esc(t('myOrders'))} (${d.orders.length})</button>
   </div>`;
 
   if (S.tab == 'menu') {
     if (billing) h += `<div class="card" style="border-color:var(--ac)"><b>${esc(t('billPausedTitle'))}</b><div class="mu">${esc(t('billPausedSub'))}</div></div>`;
-    h += `<div class="chips"><button class="chip ${S.cat===0?'on':''}" onclick="setCat(0)">${esc(t('all'))}</button>${S.cats.map(c => `<button class="chip ${S.cat===c.id?'on':''}" onclick="setCat(${c.id})">${esc(c.name)}</button>`).join('')}</div>`;
+    h += `<div class="chips"><button class="chip ${S.cat === 0 ? 'on' : ''}" onclick="setCat(0)">${esc(t('all'))}</button>${S.cats.map(c => `<button class="chip ${S.cat === c.id ? 'on' : ''}" onclick="setCat(${c.id})">${esc(c.name)}</button>`).join('')}</div>`;
     S.cats.filter(c => S.cat === 0 || S.cat === c.id).forEach((c, ci) => {
       const em = EM[(c.sort || ci + 1) - 1] || '🍽';
       const its = S.menu.filter(m => m.category_id === c.id); if (!its.length) return;
@@ -648,8 +603,8 @@ function render() {
         return `<div class="it" data-item-id="${i.id}">
           <div class="tile">${i.image_url ? `<img src="${esc(i.image_url)}" alt="">` : em}</div>
           <div class="bd">
-            <div class="it-name">${esc(i.name)}</div>
-            <div class="it-th">${esc(i.name_th)}</div>
+            <div class="it-name">${esc(itemName(i))}</div>
+            <div class="it-th">${esc(itemSub(i))}</div>
             <div class="it-foot">
               <div class="pr">${money(i.price)}</div>
               ${billing ? '' : (q
@@ -662,7 +617,7 @@ function render() {
     });
     if (cnt && !billing) h += `<div class="bar"><button class="btn" onclick="sheet(true)"><span>${esc(t('viewCart'))} · ${cnt}</span><span>${money(ctot)}</span></button></div>`;
   } else {
-    if (billing) h += `<div class="card" style="text-align:center">${lottieBox(LOTTIE.bill, 96, '🧾')}<b>${esc(t('billPausedTitle'))}</b><div class="mu" style="margin-top:4px">${esc(t('billWaitSub'))}</div></div>`;
+    if (billing) h += `<div class="card" style="text-align:center">${lottieBox(LOTTIE.bill, 96, '🧾')}<b>${esc(t('billRequested'))}</b><div class="mu" style="margin-top:4px">${esc(t('billWaitSub'))}</div></div>`;
     if (!d.orders.length) h += `<div class="card" style="text-align:center;padding:24px">${lottieBox(LOTTIE.cooking, 96, '🍳')}<p class="mu">${esc(t('noOrdersYet'))}</p></div>`;
     let sum = 0;
     d.orders.forEach(o => {
@@ -673,10 +628,11 @@ function render() {
           <b>#${o.id}</b>
           <div class="order-status-pill">
             <div class="order-lottie-mini ${isServing ? 'serving' : ''}">${lottieMini(animUrl, 30, isServing ? '🍽️' : '🍳')}</div>
-            <span class="badge ${isServing ? 'r' : ''}" style="background:transparent;padding:0">${esc(stLbl[o.status] || o.status)}</span>
+            <span class="badge ${isServing ? 'r' : ''}" style="background:transparent;padding:0">${esc(L[o.status] || o.status)}</span>
           </div>
         </div>
         ${(o.items || []).map(x => { sum += x.price * x.qty; return `<div class="row"><span><b class="pr">${x.qty}x</b> ${esc(x.name)}</span><span>${money(x.price * x.qty)}</span></div>`; }).join('')}
+        ${o.note ? `<div class="ord-note">📝 ${esc(o.note)}</div>` : ''}
       </div>`;
     });
     if (d.orders.length) h += `<div class="card row"><b>${esc(t('grandTotal'))}</b><span class="tot">${money(sum)}</span></div>`;
@@ -689,9 +645,13 @@ function render() {
     h += `<div class="sheet" onclick="if(event.target===this)sheet(false)"><div>
       <div class="row" style="margin-bottom:8px"><h1 style="margin:0">${esc(t('yourCart'))}</h1><button class="btn g sm" onclick="sheet(false)">${esc(t('close'))}</button></div>
       ${ent.map(([i, q]) => `<div class="row" style="padding:10px 0;border-bottom:1px solid var(--ln)">
-        <div style="flex:1;min-width:0;padding-right:8px"><b>${esc(i.name)}</b><br><span class="mu">${money(i.price)}</span></div>
+        <div style="flex:1;min-width:0;padding-right:8px"><b>${esc(itemName(i))}</b><br><span class="mu">${money(i.price)}</span></div>
         <div class="qty" style="width:105px"><button onclick="chg(${i.id},-1,this)">−</button><b>${q}</b><button onclick="chg(${i.id},1,this)">+</button></div>
       </div>`).join('')}
+      <div class="note-box">
+        <label class="note-lbl" for="cart-note-input">📝 ${esc(t('noteLabel'))}</label>
+        <textarea id="cart-note-input" class="note-ta" maxlength="300" placeholder="${esc(t('notePlaceholder'))}" oninput="S.note=this.value">${esc(S.note)}</textarea>
+      </div>
       <div class="row" style="margin-top:12px"><b>${esc(t('total'))}</b><span class="tot">${money(ctot)}</span></div>
       ${S.err ? `<div class="err">${esc(S.err)}</div>` : ''}
       <button class="btn w" style="margin-top:12px;padding:13px" onclick="place()">${esc(t('placeOrder'))}</button>
@@ -701,12 +661,17 @@ function render() {
   if (S.tab === 'menu') centerActiveChip(true);
 }
 
-function go(t) { getAudioCtx(); S.tab = t; render(); }
+function go(tb) { getAudioCtx(); S.tab = tb; render(); }
 function setCat(c) { getAudioCtx(); S.cat = c; render(); centerActiveChip(true); }
-function sheet(v) { getAudioCtx(); S.sheet = v; S.err = ''; render(); }
+function sheet(v) {
+  getAudioCtx();
+  if (!v && $('#cart-note-input')) S.note = $('#cart-note-input').value;
+  S.sheet = v; S.err = ''; render();
+}
 
 function chg(id, n, btnEl) {
   getAudioCtx();
+  if (S.sheet && $('#cart-note-input')) S.note = $('#cart-note-input').value;
   const item = S.menu.find(m => m.id == id);
   const cat = S.cats.find(c => c.id == item?.category_id);
   const em = EM[((cat?.sort || 1) - 1)] || '🍽️';
@@ -718,22 +683,21 @@ function chg(id, n, btnEl) {
   } else if (n > 0 && item) {
     flyToMyOrders(cardTile, item, em);
     showItemToast({
-      name: item.name,
-      price: item.price,
-      img: item.image_url,
-      emoji: em,
+      name: itemName(item), price: item.price, img: item.image_url, emoji: em,
       sub: `${t('addedSub')} (${S.cart[id]}x)`
     });
   }
-  if (!Object.keys(S.cart).length) S.sheet = false;
+  if (!Object.keys(S.cart).length) { S.sheet = false; S.note = ''; }
   render();
 }
 
 async function place() {
   getAudioCtx();
+  if ($('#cart-note-input')) S.note = $('#cart-note-input').value;
+  const noteVal = (S.note || '').trim();
   const entries = Object.entries(S.cart).map(([id, qty]) => {
     const m = S.menu.find(x => x.id == id);
-    return { id: +id, qty, name: m.name, price: m.price };
+    return { id: +id, qty, name: itemName(m), price: m.price };
   });
   if (!entries.length) return;
   const total = entries.reduce((a, b) => a + b.price * b.qty, 0);
@@ -741,6 +705,7 @@ async function place() {
   const ok = await showConfirmModal({
     title: t('confirmOrderTitle'),
     text: `${t('table')} ${S.table} · ${entries.length}`,
+    noteText: noteVal,
     lottieUrl: LOTTIE.question, fallbackEmoji: '🛎️',
     items: entries, total, okText: t('confirmOrderBtn')
   });
@@ -748,14 +713,25 @@ async function place() {
 
   try {
     const items = entries.map(e => ({ id: e.id, qty: e.qty }));
-    const { error } = await withTimeout(sb.rpc('place_order', { p_session: S.tok, p_items: items }), 8000, 'Order timed out');
-    if (error) throw error;
+    let res = await withTimeout(
+      sb.rpc('place_order', { p_session: S.tok, p_items: items, p_note: noteVal || null }),
+      8000,
+      'Order timed out'
+    );
+    if (res.error && !noteVal) {
+      res = await withTimeout(
+        sb.rpc('place_order', { p_session: S.tok, p_items: items }),
+        8000,
+        'Order timed out'
+      );
+    }
+    if (res.error) throw res.error;
   } catch (e) {
-    S.err = t('orderFailedSub');
+    S.err = e?.message || t('orderFailedSub');
     showItemToast({ name: t('orderFailed'), sub: S.err, emoji: '⚠️', error: true });
     return render();
   }
-  S.cart = {}; S.sheet = false; S.tab = 'orders'; S.err = ''; last = '';
+  S.cart = {}; S.note = ''; S.sheet = false; S.tab = 'orders'; S.err = ''; last = '';
   render();
   await showConfirmModal({
     title: t('orderSentTitle'), text: t('orderSentSub'),
@@ -767,8 +743,7 @@ async function place() {
 async function bill() {
   getAudioCtx();
   const ok = await showConfirmModal({
-    title: t('callBillTitle'),
-    text: t('callBillSub'),
+    title: t('callBillTitle'), text: t('callBillSub'),
     lottieUrl: LOTTIE.bill, fallbackEmoji: '🧾', okText: t('callBillBtn')
   });
   if (!ok) return;
