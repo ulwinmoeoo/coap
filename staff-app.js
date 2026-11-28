@@ -225,8 +225,8 @@ async function returnItem(id) {
   if (!item || remaining(item) < 1) return;
   const res = await showReturnModal({ name: item.name, max: remaining(item) });
   if (!res) return;
-  const { error } = await sb.rpc('return_item', { p_item_id: id, p_qty: res.qty, p_reason: res.reason });
-  if (error) return showToast('Failed', error.message, true);
+  const { data, error } = await sb.rpc('return_item', { p_item_id: id, p_qty: res.qty, p_reason: res.reason });
+  if (error || !data) return showToast('Failed', error ? error.message : 'Not allowed (admin + 2FA, open table only).', true);
   showToast('✓', `${item.name} ×${res.qty}`);
   refresh();
 }
@@ -234,8 +234,8 @@ async function done(id) {
   getAudioCtx();
   const ok = await showConfirm({ title: t('closeSessionTitle'), text: t('closeSessionText'), lottieUrl: LOTTIE.bill, fallbackEmoji: '🧾', okText: t('paidDoneBtn') });
   if (!ok) return;
-  const { error } = await sb.rpc('close_session', { p_session_id: id });
-  if (error) return showToast('Failed', error.message, true);
+  const { data, error } = await sb.rpc('close_session', { p_session_id: id });
+  if (error || !data) return showToast('Failed', error ? error.message : 'Not allowed (admin + 2FA required).', true);
   seenBillSessions.delete(id);
   showToast('✓', t('paidDoneBtn'));
   refresh();
