@@ -6,11 +6,55 @@
 <title>Order Menu</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Myanmar:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Myanmar:wght@400;600;700&family=Noto+Sans+Thai:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="https://unpkg.com/@dotlottie/player-component@2.7.12/dist/dotlottie-player.js"></script>
 <script src="config.js"></script>
+<style>
+  .lang-row {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  .lang-pill {
+    border: 1px solid var(--ln);
+    background: var(--card);
+    color: var(--mu);
+    border-radius: 99px;
+    padding: 6px 13px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .lang-pill.on {
+    background: var(--ac-soft);
+    border-color: var(--ac);
+    color: var(--ac-2);
+  }
+  .bill-alert {
+    background: var(--err-soft);
+    border: 1px solid var(--err);
+    border-radius: 16px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
+  }
+  .bill-alert b { color: var(--err); display: block; margin-bottom: 2px; }
+  .grand-card {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--card);
+    border: 1px solid var(--ln);
+    border-radius: 18px;
+    padding: 14px 16px;
+    margin-top: 8px;
+    font-weight: 700;
+  }
+  .ret-tag { color: var(--err); font-size: 12px; font-weight: 600; }
+</style>
 </head>
 <body>
 <div id="app"><div class="center"><p class="mu">Loading…</p></div></div>
@@ -30,33 +74,38 @@ const LOTTIE = {
   bill: 'https://assets4.lottiefiles.com/packages/lf20_qmfs6c3i.json'
 };
 
-function showToast(title, message, isError = false) {
-  let stack = document.getElementById('toast-stack');
-  if (!stack) {
-    stack = document.createElement('div');
-    stack.id = 'toast-stack';
-    stack.className = 'toast-stack';
-    document.body.appendChild(stack);
+function ensureToastBox() {
+  let box = document.getElementById('toast-box');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'toast-box';
+    document.body.appendChild(box);
   }
+  return box;
+}
+
+function showToast(title, message = '', isError = false, thumbUrl = '', emoji = '🍽') {
+  const box = ensureToastBox();
   const el = document.createElement('div');
-  el.className = 'toast' + (isError ? ' error' : '');
-  el.innerHTML = `<div class="toast-body"><div class="toast-title">${esc(title)}</div>${message ? `<div class="toast-msg">${esc(message)}</div>` : ''}</div><button class="toast-close" aria-label="Dismiss">✕</button>`;
-  const remove = () => {
-    el.style.animation = 'toastOut .2s ease forwards';
-    setTimeout(() => el.remove(), 200);
-  };
-  el.querySelector('.toast-close').onclick = remove;
-  stack.appendChild(el);
-  setTimeout(remove, 4200);
+  el.className = 'toast-card' + (isError ? ' error' : '');
+  const thumbHtml = thumbUrl
+    ? `<img src="${esc(thumbUrl)}" alt="" onerror="this.parentElement.innerHTML='${emoji}'">`
+    : (isError ? '⚠️' : emoji);
+  el.innerHTML = `<div class="toast-thumb">${thumbHtml}</div><div class="toast-info"><div class="toast-title">${esc(title)}</div>${message ? `<div class="toast-sub">${esc(message)}</div>` : ''}</div><div class="toast-check">${isError ? '✕' : '✓'}</div><div class="toast-bar"></div>`;
+  box.appendChild(el);
+  setTimeout(() => {
+    el.classList.add('hide');
+    setTimeout(() => el.remove(), 300);
+  }, 2600);
 }
 
 function showConfirm({ title, text = '', lottieUrl = '', fallbackEmoji = '⚠️', okText = 'Confirm', cancelText = 'Cancel', danger = false }) {
   return new Promise(resolve => {
     const root = document.getElementById('modal-root');
     const mediaHtml = lottieUrl
-      ? `<dotlottie-player src="${lottieUrl}" background="transparent" speed="1" style="width:96px;height:96px;margin:0 auto 8px" loop autoplay></dotlottie-player>`
+      ? `<div class="lottie-wrap"><dotlottie-player src="${lottieUrl}" background="transparent" speed="1" style="width:92px;height:92px" loop autoplay></dotlottie-player></div>`
       : `<div style="font-size:42px;margin-bottom:8px">${fallbackEmoji}</div>`;
-    root.innerHTML = `<div class="modal-backdrop" id="m-bg"><div class="modal-card">${mediaHtml}<div class="modal-title">${esc(title)}</div>${text ? `<div class="modal-text">${esc(text)}</div>` : ''}<div class="modal-actions"><button class="btn g" id="m-cancel">${esc(cancelText)}</button><button class="btn ${danger ? 'danger' : 'ok'}" id="m-ok">${esc(okText)}</button></div></div></div>`;
+    root.innerHTML = `<div class="modal-backdrop" id="m-bg"><div class="modal-card">${mediaHtml}<div class="modal-title">${esc(title)}</div>${text ? `<div class="modal-text">${esc(text)}</div>` : ''}<div class="modal-actions"><button type="button" class="btn g" id="m-cancel">${esc(cancelText)}</button><button type="button" class="btn ${danger ? 'danger' : 'ok'}" id="m-ok">${esc(okText)}</button></div></div></div>`;
     const done = v => { root.innerHTML = ''; resolve(v); };
     document.getElementById('m-cancel').onclick = () => done(false);
     document.getElementById('m-ok').onclick = () => done(true);
@@ -65,7 +114,7 @@ function showConfirm({ title, text = '', lottieUrl = '', fallbackEmoji = '⚠️
 }
 
 function showFatalError(msg) {
-  document.getElementById('app').innerHTML = `<div class="center"><div style="font-size:40px;margin-bottom:8px">⚙️</div><h1>Configuration needed</h1><p class="mu">${esc(msg)}</p></div>`;
+  document.getElementById('app').innerHTML = `<div class="wrap"><div class="center"><div style="font-size:40px;margin-bottom:8px">⚙️</div><h1>Configuration needed</h1><p class="mu">${esc(msg)}</p></div></div>`;
 }
 
 let sb = null;
@@ -93,7 +142,7 @@ if (!LANGS.some(x => x.code === LANG)) LANG = 'en';
 const I18N = {
   en: {
     table: 'Table', menu: 'Menu', myOrders: 'My orders', all: 'All', add: '+ Add',
-    added: 'Added', cart: 'Your cart', closeCart: '× Close', viewCart: 'View cart',
+    cart: 'Your cart', closeCart: '× Close', viewCart: 'View cart',
     notePH: 'Note for this dish (optional)...', total: 'Total',
     sendOrder: 'Place order 🚀', sent: 'Order sent!',
     billRequestedBannerTitle: 'Bill requested',
@@ -122,7 +171,7 @@ const I18N = {
   },
   th: {
     table: 'โต๊ะ', menu: 'เมนู', myOrders: 'ออเดอร์ของฉัน', all: 'ทั้งหมด', add: '+ เพิ่ม',
-    added: 'เพิ่มแล้ว', cart: 'ตะกร้าของคุณ', closeCart: '× ปิด', viewCart: 'ดูตะกร้า',
+    cart: 'ตะกร้าของคุณ', closeCart: '× ปิด', viewCart: 'ดูตะกร้า',
     notePH: 'หมายเหตุสำหรับรายการนี้ (ไม่บังคับ)...', total: 'ยอดรวม',
     sendOrder: 'สั่งอาหาร 🚀', sent: 'ส่งออเดอร์แล้ว!',
     billRequestedBannerTitle: 'ขอเช็กบิลแล้ว',
@@ -151,7 +200,7 @@ const I18N = {
   },
   my: {
     table: 'စားပွဲ', menu: 'မီနူး', myOrders: 'ကျွန်ုပ်၏ အမှာများ', all: 'အားလုံး', add: '+ ထည့်မည်',
-    added: 'ထည့်ပြီးပါပြီ', cart: 'သင့်ခြင်းတောင်း', closeCart: '× ပိတ်မည်', viewCart: 'ခြင်းတောင်းကြည့်ရန်',
+    cart: 'သင့်ခြင်းတောင်း', closeCart: '× ပိတ်မည်', viewCart: 'ခြင်းတောင်းကြည့်ရန်',
     notePH: 'ဤဟင်း/အရည်အတွက် Note (မထည့်လည်းရပါသည်)...', total: 'စုစုပေါင်း',
     sendOrder: 'Order တင်မည် 🚀', sent: 'Order တင်ပြီးပါပြီ!',
     billRequestedBannerTitle: 'ဘေလ် တောင်းထားသည်',
@@ -180,7 +229,7 @@ const I18N = {
   },
   ru: {
     table: 'Стол', menu: 'Меню', myOrders: 'Мои заказы', all: 'Все', add: '+ Добавить',
-    added: 'Добавлено', cart: 'Ваша корзина', closeCart: '× Закрыть', viewCart: 'Корзина',
+    cart: 'Ваша корзина', closeCart: '× Закрыть', viewCart: 'Корзина',
     notePH: 'Примечание к блюду (необязательно)...', total: 'Итого',
     sendOrder: 'Оформить заказ 🚀', sent: 'Заказ отправлен!',
     billRequestedBannerTitle: 'Счёт запрошен',
@@ -217,7 +266,7 @@ function setLang(code) {
   render();
 }
 function langBarHtml() {
-  return `<div class="lang-bar">${LANGS.map(l => `<button class="lang-btn ${LANG === l.code ? 'on' : ''}" onclick="setLang('${l.code}')">${esc(l.label)}</button>`).join('')}</div>`;
+  return `<div class="lang-row">${LANGS.map(l => `<button type="button" class="lang-pill ${LANG === l.code ? 'on' : ''}" onclick="setLang('${l.code}')">${esc(l.label)}</button>`).join('')}</div>`;
 }
 
 let S = null, cats = [], menu = [], cart = [], tab = 'menu', cat = 0, pollTimer = null, cartOpen = false;
@@ -258,7 +307,7 @@ function playCustomerChime(type = 'serving') {
 
 function triggerCustomerAlert(title, body, kind) {
   playCustomerChime(kind);
-  showToast(title, body);
+  showToast(title, body, false, '', kind === 'serving' ? '🍽' : '👨‍🍳');
   if ('Notification' in window && Notification.permission === 'granted') {
     try { new Notification(title, { body, tag: 'order-' + kind }); } catch (e) {}
   }
@@ -270,11 +319,11 @@ async function enableCustomerNoti() {
     return showToast(t('notiBtn'), t('notiBlockedMsg'), true);
   }
   if (Notification.permission === 'granted') {
-    return showToast(t('notiEnabledTitle'), t('notiEnabledMsg'));
+    return showToast(t('notiEnabledTitle'), t('notiEnabledMsg'), false, '', '🔔');
   }
   const perm = await Notification.requestPermission();
   if (perm === 'granted') {
-    showToast(t('notiEnabledTitle'), t('notiEnabledMsg'));
+    showToast(t('notiEnabledTitle'), t('notiEnabledMsg'), false, '', '🔔');
   } else {
     showToast(t('notiBtn'), t('notiBlockedMsg'), true);
   }
@@ -343,9 +392,9 @@ async function refresh() {
 
 function renderMsg(h, p, lottieUrl = '', emoji = '🍽') {
   const media = lottieUrl
-    ? `<dotlottie-player src="${lottieUrl}" background="transparent" speed="1" style="width:120px;height:120px;margin:0 auto 8px" loop autoplay></dotlottie-player>`
+    ? `<div class="lottie-wrap"><dotlottie-player src="${lottieUrl}" background="transparent" speed="1" style="width:96px;height:96px" loop autoplay></dotlottie-player></div>`
     : `<div style="font-size:44px;margin-bottom:8px">${emoji}</div>`;
-  $('#app').innerHTML = `<div class="center">${media}<h1>${esc(h)}</h1><p class="mu">${esc(p)}</p></div>`;
+  $('#app').innerHTML = `<div class="wrap"><div class="center">${media}<h1>${esc(h)}</h1><p class="mu">${esc(p)}</p></div></div>`;
 }
 
 function renderCartDrawer() {
@@ -355,31 +404,31 @@ function renderCartDrawer() {
     return;
   }
   const total = cart.reduce((s, x) => s + x.price * x.qty, 0);
-  root.innerHTML = `<div class="modal-backdrop" id="cart-bg" style="align-items:flex-end">
-    <div class="modal-card" style="width:100%;max-width:520px;text-align:left;border-radius:18px 18px 0 0;padding:18px">
-      <div class="row" style="margin-bottom:12px">
-        <b style="font-size:20px">${esc(t('cart'))}</b>
+  root.innerHTML = `<div class="sheet" id="cart-bg">
+    <div>
+      <div class="row" style="margin-bottom:10px">
+        <b style="font-size:19px">${esc(t('cart'))}</b>
         <button type="button" class="btn g sm" id="cart-close">${esc(t('closeCart'))}</button>
       </div>
-      <div style="max-height:52vh;overflow:auto">
-        ${cart.map(x => `<div style="padding:10px 0;border-bottom:1px solid var(--ln,#e5e7eb)">
-          <div class="row" style="align-items:center">
+      <div style="max-height:50vh;overflow:auto">
+        ${cart.map(x => `<div style="padding:10px 0;border-top:1px solid var(--ln)">
+          <div class="row">
             <div>
               <div><b>${esc(x.name)}</b></div>
               <div class="mu">${money(x.price)}</div>
             </div>
-            <div style="display:flex;align-items:center;gap:8px">
-              <button type="button" class="btn g sm" onclick="chg(${x.id},-1)">−</button>
+            <div class="qty">
+              <button type="button" onclick="chg(${x.id},-1)">−</button>
               <b>${x.qty}</b>
-              <button type="button" class="btn g sm" onclick="chg(${x.id},1)">+</button>
+              <button type="button" onclick="chg(${x.id},1)">+</button>
             </div>
           </div>
-          <input class="in" type="text" maxlength="200" style="margin-top:8px;padding:8px 10px;font-size:13px" placeholder="${esc(t('notePH'))}" value="${esc(x.note || '')}" oninput="setItemNote(${x.id}, this.value)">
+          <input class="in" type="text" maxlength="200" placeholder="${esc(t('notePH'))}" value="${esc(x.note || '')}" oninput="setItemNote(${x.id}, this.value)">
         </div>`).join('')}
       </div>
-      <div class="row" style="margin-top:14px">
-        <span class="mu" style="font-size:16px">${esc(t('total'))}</span>
-        <b style="font-size:20px">${money(total)}</b>
+      <div class="row" style="margin-top:12px">
+        <span class="mu" style="font-size:15px">${esc(t('total'))}</span>
+        <span class="tot">${money(total)}</span>
       </div>
       <button type="button" class="btn w" style="margin-top:12px;padding:13px;font-size:16px" onclick="send()">${esc(t('sendOrder'))}</button>
     </div>
@@ -393,34 +442,39 @@ function render() {
   const isBillRequested = S.status === 'bill_requested';
   if (isBillRequested) cartOpen = false;
   const notiGranted = ('Notification' in window) && Notification.permission === 'granted';
-  const h = `<div class="hd"><div><b>${esc(S.branch)}</b><div class="mu">${esc(t('table'))} ${esc(S.table)}</div></div><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><button class="btn g sm" onclick="enableCustomerNoti()">${notiGranted ? '🔔 ' : ''}${esc(t('notiBtn'))}</button>${isBillRequested ? `<span class="badge req">● ${esc(t('billRequestedBannerTitle'))}</span>` : `<span class="badge ok">● Active</span>`}</div></div>`;
-  const tabs = `<div class="tabs"><button class="${tab === 'menu' ? 'on' : ''}" onclick="tab='menu';render()">${esc(t('menu'))}</button><button class="${tab === 'orders' ? 'on' : ''}" onclick="tab='orders';render()">${esc(t('myOrders'))} (${S.orders.length})</button></div>`;
+  const topBar = `<div class="top"><b>${esc(S.branch)}</b><button type="button" class="btn g sm" onclick="enableCustomerNoti()">${notiGranted ? '🔔 ' : ''}${esc(t('notiBtn'))}</button><span class="badge ${isBillRequested ? 'b' : 'r'}">${isBillRequested ? esc(t('billRequestedBannerTitle')) : 'Active'}</span></div>`;
+  const headerCard = `<div class="header-bar"><div><div class="header-title">🍽 ${esc(S.branch)}</div><div class="header-sub">${esc(t('table'))} ${esc(S.table)}</div></div><span class="badge ${isBillRequested ? 'b' : 'r'}">${isBillRequested ? esc(t('billRequestedBannerTitle')) : 'Open'}</span></div>`;
+  const segTabs = `<div class="seg-tabs"><button type="button" class="seg-btn ${tab === 'menu' ? 'on' : ''}" onclick="tab='menu';render()">${esc(t('menu'))}</button><button type="button" class="seg-btn ${tab === 'orders' ? 'on' : ''}" onclick="tab='orders';render()">${esc(t('myOrders'))} (${S.orders.length})</button></div>`;
   const billBanner = isBillRequested
-    ? `<div class="bill-banner"><b>🧾 ${esc(t('billRequestedBannerTitle'))}</b><div class="mu">${esc(t('billRequestedBannerText'))}</div></div>`
+    ? `<div class="bill-alert"><b>🧾 ${esc(t('billRequestedBannerTitle'))}</b><div class="mu">${esc(t('billRequestedBannerText'))}</div></div>`
     : '';
-  $('#app').innerHTML = h + langBarHtml() + tabs + billBanner + (tab === 'menu' ? menuHtml() : ordersHtml());
+  $('#app').innerHTML = topBar + `<div class="wrap">` + headerCard + langBarHtml() + segTabs + billBanner + (tab === 'menu' ? menuHtml() : ordersHtml()) + `</div>`;
   renderCartDrawer();
 }
 
 function menuHtml() {
   if (!menu.length) {
-    return `<div class="empty-state"><dotlottie-player src="${LOTTIE.empty}" background="transparent" speed="1" style="width:130px;height:130px;margin:0 auto 6px" loop autoplay></dotlottie-player><b>${esc(t('noMenuTitle'))}</b><div class="mu">${esc(t('noMenuText'))}</div></div>`;
+    return `<div class="center"><div class="lottie-wrap"><dotlottie-player src="${LOTTIE.empty}" background="transparent" speed="1" style="width:92px;height:92px" loop autoplay></dotlottie-player></div><b>${esc(t('noMenuTitle'))}</b><p class="mu">${esc(t('noMenuText'))}</p></div>`;
   }
   const isBillRequested = S.status === 'bill_requested';
-  const chips = `<div class="chips"><button class="chip ${cat === 0 ? 'on' : ''}" onclick="cat=0;render()">${esc(t('all'))}</button>${cats.map(c => `<button class="chip ${cat === c.id ? 'on' : ''}" onclick="cat=${c.id};render()">${esc(c.name)}</button>`).join('')}</div>`;
+  const chips = `<div class="chips"><button type="button" class="chip ${cat === 0 ? 'on' : ''}" onclick="cat=0;render()">${esc(t('all'))}</button>${cats.map(c => `<button type="button" class="chip ${cat === c.id ? 'on' : ''}" onclick="cat=${c.id};render()">${esc(c.name)}</button>`).join('')}</div>`;
   const list = menu.filter(m => !cat || m.category_id === cat);
-  const byCat = {}; list.forEach(m => (byCat[m.category_id] = byCat[m.category_id] || []).push(m));
+  const byCat = {};
+  list.forEach(m => (byCat[m.category_id] = byCat[m.category_id] || []).push(m));
   let body = '';
   cats.filter(c => byCat[c.id]).forEach(c => {
     body += `<h2>${esc(c.name)}</h2><div class="grid">${byCat[c.id].map(m => {
       const inCart = cart.find(x => x.id === m.id);
-      return `<div class="card">${m.image_url ? `<img class="thumb" src="${esc(m.image_url)}" alt="">` : `<div class="thumb ph">🍽</div>`}<div class="body"><div class="name">${esc(m.name)}</div><div class="sub">${esc(m.name_th || '')}</div><div class="row"><span class="pr">${money(m.price)}</span>${inCart ? `<div style="display:flex;align-items:center;gap:6px"><button class="btn g sm" ${isBillRequested ? 'disabled' : `onclick="chg(${m.id},-1)"`}>−</button><b>${inCart.qty}</b><button class="btn g sm" ${isBillRequested ? 'disabled' : `onclick="chg(${m.id},1)"`}>+</button></div>` : `<button class="btn ${isBillRequested ? 'g' : ''} sm" ${isBillRequested ? 'disabled' : `onclick="add(${m.id})"`}>${esc(t('add'))}</button>`}</div></div></div>`;
+      const imgHtml = m.image_url
+        ? `<img src="${esc(m.image_url)}" alt="${esc(m.name)}" onerror="this.parentElement.textContent='🍽'">`
+        : '🍽';
+      return `<div class="it"><div class="tile">${imgHtml}</div><div class="bd"><div class="it-name">${esc(m.name)}</div><div class="it-th">${esc(m.name_th || '')}</div><div class="it-foot"><span class="pr">${money(m.price)}</span>${inCart ? `<div class="qty"><button type="button" ${isBillRequested ? 'disabled' : `onclick="chg(${m.id},-1)"`}>−</button><b>${inCart.qty}</b><button type="button" ${isBillRequested ? 'disabled' : `onclick="chg(${m.id},1)"`}>+</button></div>` : `<button type="button" class="btn ${isBillRequested ? 'g' : ''} sm w" ${isBillRequested ? 'disabled' : `onclick="add(${m.id})"`}>${esc(t('add'))}</button>`}</div></div></div>`;
     }).join('')}</div>`;
   });
   const total = cart.reduce((s, x) => s + x.price * x.qty, 0);
   const count = cart.reduce((s, x) => s + x.qty, 0);
   const bar = (!isBillRequested && cart.length)
-    ? `<div class="bar"><div class="bar-inner"><button type="button" class="btn w" style="display:flex;justify-content:space-between;align-items:center;padding:13px 16px;font-size:15px" onclick="cartOpen=true;renderCartDrawer()"><span>🛒 ${esc(t('viewCart'))} · ${count}</span><b>${money(total)}</b></button></div></div>`
+    ? `<div class="bar"><button type="button" class="btn" onclick="cartOpen=true;renderCartDrawer()"><span>🛒 ${esc(t('viewCart'))} · ${count}</span><b>${money(total)}</b></button></div>`
     : '';
   return chips + body + bar;
 }
@@ -432,26 +486,28 @@ function remainingQty(i) {
 function ordersHtml() {
   const isBillRequested = S.status === 'bill_requested';
   if (!S.orders.length) {
-    return `<div class="empty-state"><dotlottie-player src="${LOTTIE.empty}" background="transparent" speed="1" style="width:130px;height:130px;margin:0 auto 6px" loop autoplay></dotlottie-player><div class="mu">${esc(t('noOrders'))}</div></div>`;
+    return `<div class="center"><div class="lottie-wrap"><dotlottie-player src="${LOTTIE.empty}" background="transparent" speed="1" style="width:92px;height:92px" loop autoplay></dotlottie-player></div><div class="mu">${esc(t('noOrders'))}</div></div>`;
   }
   const grandTotal = S.orders.reduce((sum, o) => sum + o.items.reduce((s, i) => s + Number(i.price || 0) * remainingQty(i), 0), 0);
   return S.orders.map(o => {
     const canSwitch = o.status === 'new' && o.order_type !== 'take_away';
-    const badgeClass = o.order_type === 'take_away' ? 'st-serving' : 'st-new';
-    return `<div class="card" style="padding:14px"><div class="row" style="gap:8px;flex-wrap:wrap"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b>#${o.id}</b><span class="st ${badgeClass}">${esc(orderTypeLabel(o.order_type))}</span>${canSwitch ? `<button type="button" class="btn g sm" onclick="switchToTakeAway(${o.id})">${esc(t('switchToTakeAway'))}</button>` : ''}</div><span class="st st-${esc(o.status)}">● ${esc(statusLabel(o.status))}</span></div>${o.items.map(i => {
+    const badgeCls = o.order_type === 'take_away' ? 'r' : '';
+    const lottieUrl = o.status === 'serving' ? LOTTIE.serving : o.status === 'cooking' ? LOTTIE.cooking : '';
+    return `<div class="card"><div class="order-head"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b>#${o.id}</b><span class="badge ${badgeCls}">${esc(orderTypeLabel(o.order_type))}</span>${canSwitch ? `<button type="button" class="btn g sm" onclick="switchToTakeAway(${o.id})">${esc(t('switchToTakeAway'))}</button>` : ''}</div><div class="order-status-pill">${lottieUrl ? `<div class="order-lottie-mini ${o.status === 'serving' ? 'serving' : ''}"><dotlottie-player src="${lottieUrl}" background="transparent" speed="1" style="width:28px;height:28px" loop autoplay></dotlottie-player></div>` : ''}<span class="badge ${o.status === 'serving' ? 'r' : ''}">${esc(statusLabel(o.status))}</span></div></div>${o.items.map(i => {
       const rem = remainingQty(i);
       const ret = Number(i.returned_qty || 0);
-      return `<div class="row" style="margin-top:8px;align-items:flex-start"><div><div><b>${rem}x</b> ${esc(i.name)}${ret > 0 ? ` <span class="ret-tag">(${ret} ${esc(t('returned'))})</span>` : ''}</div>${i.note ? `<div class="mu" style="font-size:12px;margin-top:2px">📝 ${esc(i.note)}</div>` : ''}</div><span>${money(i.price * rem)}</span></div>`;
+      return `<div class="row"><div style="min-width:0"><div><b>${rem}x</b> ${esc(i.name)}${ret > 0 ? ` <span class="ret-tag">(${ret} ${esc(t('returned'))})</span>` : ''}</div>${i.note ? `<div class="mu" style="font-size:12px;margin-top:2px">📝 ${esc(i.note)}</div>` : ''}</div><span>${money(i.price * rem)}</span></div>`;
     }).join('')}</div>`;
   }).join('')
-    + `<div class="grand-total-box"><span>${esc(t('grandTotal'))}</span><span class="tot">${money(grandTotal)}</span></div>`
-    + `<button class="btn ${isBillRequested ? 'g' : 'ok'} w" style="margin-top:12px" ${isBillRequested ? 'disabled' : 'onclick="bill()"'}>${isBillRequested ? '✓ ' + esc(t('billRequestedBannerTitle')) : esc(t('callBill'))}</button>`;
+    + `<div class="grand-card"><span>${esc(t('grandTotal'))}</span><span class="tot">${money(grandTotal)}</span></div>`
+    + `<button type="button" class="btn ${isBillRequested ? 'g' : 'ok'} w noprint" style="margin-top:12px;padding:13px" ${isBillRequested ? 'disabled' : 'onclick="bill()"'}>${isBillRequested ? '✓ ' + esc(t('billRequestedBannerTitle')) : esc(t('callBill'))}</button>`;
 }
 
 function add(id) {
   if (S.status === 'bill_requested') return showToast(t('billRequestedBannerTitle'), t('billRequestedBannerText'), true);
   const m = menu.find(x => x.id === id), e = cart.find(x => x.id === id);
   if (e) e.qty++; else cart.push({ id: m.id, name: m.name, price: m.price, qty: 1, note: '' });
+  showToast(m.name, `${t('add').replace('+ ', '')} · ${money(m.price)}`, false, m.image_url || '', '🍽');
   render();
 }
 function chg(id, d) {
@@ -472,7 +528,7 @@ async function send() {
   });
   if (error) return showToast('Order failed', error.message, true);
   cart = []; cartOpen = false; tab = 'orders';
-  showToast('✓', t('sent'));
+  showToast(t('sent'), '', false, '', '🚀');
   await refresh();
 }
 async function switchToTakeAway(orderId) {
@@ -481,7 +537,7 @@ async function switchToTakeAway(orderId) {
     p_order_id: orderId
   });
   if (error) return showToast('Switch failed', error.message, true);
-  showToast('✓', t('switchedToTakeAway'));
+  showToast(t('switchedToTakeAway'), '', false, '', '🥡');
   await refresh();
 }
 async function bill() {
@@ -497,7 +553,7 @@ async function bill() {
   if (!ok) return;
   const { error } = await sb.rpc('request_bill', { p_session: TOKEN });
   if (error) return showToast('Bill request failed', error.message, true);
-  showToast('🧾', t('billSent'));
+  showToast(t('billSent'), '', false, '', '🧾');
   await refresh();
 }
 
