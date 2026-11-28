@@ -12,29 +12,9 @@
 <script src="https://unpkg.com/@dotlottie/player-component@2.7.12/dist/dotlottie-player.js"></script>
 <script src="config.js"></script>
 <style>
-  .lang-row {
-    display: flex;
-    gap: 6px;
-    margin-bottom: 12px;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-  .lang-pill {
-    border: 1px solid var(--ln);
-    background: var(--card);
-    color: var(--mu);
-    border-radius: 99px;
-    padding: 6px 13px;
-    font-size: 13px;
-    font-weight: 700;
-    cursor: pointer;
-    transition: all 0.2s ease;
-  }
-  .lang-pill.on {
-    background: var(--ac-soft);
-    border-color: var(--ac);
-    color: var(--ac-2);
-  }
+  .lang-wrap{display:flex;align-items:center;justify-content:center;gap:6px;margin:6px 0 12px}
+  .lang-flag{font-size:18px;line-height:1}
+  .lang-select{padding:6px 10px;border-radius:10px;border:1px solid var(--ln);background:var(--card,#181c26);color:inherit;font-size:13px;font-weight:600;cursor:pointer}
   .chips {
     justify-content: center;
     flex-wrap: wrap;
@@ -136,10 +116,11 @@ try {
 }
 
 const LANGS = [
-  { code: 'en', label: 'EN' },
-  { code: 'th', label: 'ไทย' },
-  { code: 'my', label: 'မြန်မာ' },
-  { code: 'ru', label: 'RU' }
+  { code: 'en', flag: '🇺🇸', label: 'English (EN)' },
+  { code: 'th', flag: '🇹🇭', label: 'ไทย (TH)' },
+  { code: 'my', flag: '🇲🇲', label: 'မြန်မာ (MY)' },
+  { code: 'zh', flag: '🇨🇳', label: '中文 (ZH)' },
+  { code: 'ru', flag: '🇷🇺', label: 'Русский (RU)' }
 ];
 let LANG = localStorage.getItem('lang') || 'en';
 if (!LANGS.some(x => x.code === LANG)) LANG = 'en';
@@ -232,6 +213,35 @@ const I18N = {
     noMenuTitle: 'မီနူး မရှိသေးပါ',
     noMenuText: 'ဤဆိုင်ခွဲတွင် လက်ရှိ ရောင်းချရန် မီနူး မရှိသေးပါ။'
   },
+  zh: {
+    table: '桌号', menu: '菜单', myOrders: '我的订单', all: '全部', add: '+ 添加',
+    cart: '购物车', closeCart: '× 关闭', viewCart: '查看购物车',
+    notePH: '此菜品备注（可选）...', total: '合计',
+    sendOrder: '提交订单 🚀', sent: '订单已提交！',
+    billRequestedBannerTitle: '已申请结账',
+    billRequestedBannerText: '正在准备账单，暂时无法下新订单。',
+    noOrders: '暂无订单。', callBill: '呼叫结账',
+    billSent: '已通知服务员为您送来账单。',
+    billConfirmTitle: '呼叫结账？',
+    billConfirmText: '通知服务员您已准备好付款。您仍可查看订单。',
+    billConfirmBtn: '呼叫结账', cancel: '取消',
+    statusNew: '已接单', statusCooking: '制作中', statusServing: '上菜中',
+    returned: '已退', grandTotal: '总计',
+    notiBtn: '通知', notiEnabledTitle: '通知已开启',
+    notiEnabledMsg: '菜品开始制作或上菜时我们会提醒您。',
+    notiBlockedMsg: '请在浏览器设置中允许通知。',
+    notiCookingTitle: '开始制作', notiCookingBody: '订单 #{id} 正在准备中。',
+    notiServingTitle: '正在上菜！', notiServingBody: '订单 #{id} 已可上菜。',
+    dineIn: '堂食', takeAway: '外带',
+    switchToTakeAway: '🥡 改为外带',
+    switchedToTakeAway: '订单已改为外带',
+    invalidQrTitle: '二维码无效',
+    invalidQrText: '请扫描您餐桌上的二维码。',
+    closedTitle: '用餐已结束',
+    closedText: '本次用餐已结束。请重新扫描桌上二维码开始新订单。',
+    noMenuTitle: '暂无菜品',
+    noMenuText: '该分店目前没有可售菜品。'
+  },
   ru: {
     table: 'Стол', menu: 'Меню', myOrders: 'Мои заказы', all: 'Все', add: '+ Добавить',
     cart: 'Ваша корзина', closeCart: '× Закрыть', viewCart: 'Корзина',
@@ -268,6 +278,7 @@ Object.entries({
   en: { callStaff: 'Call staff', callStaffSent: 'Staff notified — someone will come to your table.', callStaffWait: 'Staff notified', callStaffAgain: 'Please wait a moment before calling again.', callStaffFailed: 'Could not call staff' },
   th: { callStaff: 'เรียกพนักงาน', callStaffSent: 'แจ้งพนักงานแล้ว กรุณารอสักครู่', callStaffWait: 'แจ้งพนักงานแล้ว', callStaffAgain: 'กรุณารอสักครู่ก่อนเรียกอีกครั้ง', callStaffFailed: 'เรียกพนักงานไม่สำเร็จ' },
   my: { callStaff: 'ဝန်ထမ်းခေါ်မည်', callStaffSent: 'ဝန်ထမ်းကို အကြောင်းကြားပြီးပါပြီ။ ခဏစောင့်ပါ။', callStaffWait: 'အကြောင်းကြားပြီး', callStaffAgain: 'ထပ်မခေါ်ခင် ခဏစောင့်ပါ။', callStaffFailed: 'ဝန်ထမ်းခေါ်၍ မရပါ' },
+  zh: { callStaff: '呼叫服务员', callStaffSent: '已通知服务员，请稍候。', callStaffWait: '已通知服务员', callStaffAgain: '请稍等片刻再呼叫。', callStaffFailed: '呼叫服务员失败' },
   ru: { callStaff: 'Позвать персонал', callStaffSent: 'Персонал уведомлён — скоро подойдут.', callStaffWait: 'Персонал уведомлён', callStaffAgain: 'Подождите немного перед повторным вызовом.', callStaffFailed: 'Не удалось позвать персонал' }
 }).forEach(([l, o]) => { if (I18N[l]) Object.assign(I18N[l], o); });
 let callCooldownUntil = 0;
@@ -278,7 +289,8 @@ function setLang(code) {
   render();
 }
 function langBarHtml() {
-  return `<div class="lang-row">${LANGS.map(l => `<button type="button" class="lang-pill ${LANG === l.code ? 'on' : ''}" onclick="setLang('${l.code}')">${esc(l.label)}</button>`).join('')}</div>`;
+  const cur = LANGS.find(l => l.code === LANG) || LANGS[0];
+  return `<div class="lang-wrap"><span class="lang-flag">${cur.flag}</span><select class="lang-select" onchange="setLang(this.value)">${LANGS.map(l => `<option value="${l.code}" ${LANG === l.code ? 'selected' : ''}>${l.flag} ${esc(l.label)}</option>`).join('')}</select></div>`;
 }
 
 let S = null, cats = [], menu = [], cart = [], tab = 'menu', cat = 0, pollTimer = null, cartOpen = false;
