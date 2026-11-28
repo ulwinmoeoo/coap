@@ -62,6 +62,8 @@ async function mfaVerify() {
 }
 
 /* ---------- data ---------- */
+let liveTypeFilter = 'all'; // 'all' | 'dine_in' | 'take_away'
+
 async function start() {
   if (ST.started) return; ST.started = true;
   const [b, c] = await Promise.all([sb.from('branches').select('*').order('id'), sb.from('categories').select('*').order('sort')]);
@@ -92,7 +94,7 @@ async function refresh() {
     if (ME.role === 'kitchen') {
       const since = new Date(Date.now() - 12 * 3600e3).toISOString();
       let { data, error } = await withTimeout(
-        sb.from('orders').select('id,table_label,status,created_at,order_items(name,qty,returned_qty,note)')
+        sb.from('orders').select('id,table_label,status,order_type,created_at,order_items(name,qty,returned_qty,note)')
           .eq('branch_id', ME.branch_id).gte('created_at', since).order('created_at'), 6000);
       if (error) {
         ({ data } = await withTimeout(
@@ -103,7 +105,7 @@ async function refresh() {
     } else {
       let { data, error } = await withTimeout(
         sb.from('sessions')
-          .select('id,status,opened_at,tables(label,branch_id,branches(name)),orders(id,status,created_at,order_items(id,name,price,qty,returned_qty,note))')
+          .select('id,status,order_type,opened_at,tables(label,branch_id,branches(name)),orders(id,status,order_type,table_label,created_at,order_items(id,name,price,qty,returned_qty,note))')
           .neq('status', 'closed').order('opened_at'), 6000);
       if (error) {
         ({ data } = await withTimeout(
@@ -131,21 +133,33 @@ function head() {
 }
 function render() { view(head() + (ME.role === 'kitchen' ? kitchen() : admin())); }
 
+function orderTypeBadge(type) {
+  const isTakeAway = type === 'take_away';
+  return `<span class="badge ${isTakeAway ? 'b' : 'r'}">${esc(isTakeAway ? t('takeAway') : t('dineIn'))}</span>`;
+}
+
 /* ---------- kitchen ---------- */
 function kitchen() {
   const recent = Date.now() - 30 * 60e3, B = btnLbl();
   const col = (st, label, anim) => {
     const l2 = ST.orders.filter(o => o.status === st && (st !== 'serving' || new Date(o.created_at) > recent));
-    return `<div><h2 style="gap:8px">${anim ? `<dotlottie-player src="${anim}" background="transparent" speed="1" style="width:32px;height:32px;margin:0" loop autoplay></dotlottie-player>` : ''}<span>${esc(label)} (${l2.length})</span></h2>${l2.map(o => `<div class="card"><div class="row"><b style="font-size:17px">${esc(t('table'))} ${esc(o.table_label)}</b><span class="mu">#${o.id} · ${hm(o.created_at)}</span></div>
-    ${o.order_items.filter(x => x.qty - (x.returned_qty || 0) > 0).map(x => `<div class="row" style="align-items:flex-start"><div><span><b class="pr">${x.qty - (x.returned_qty || 0)}x</b> ${esc(x.name)}</span>${x.note ? `<div class="mu" style="font-size:12px;margin-top:2px">📝 ${esc(x.note)}</div>` : ''}</div></div>`).join('')}
-    ${NEXT[st] ? `<button class="btn sm w ${st === 'cooking' ? 'ok' : ''}" style="margin-top:8px" onclick="adv(${o.id},'${NEXT[st]}')">${esc(B[st])}</button>` : ''}</div>`).join('') || `<div class="card"><p class="mu" style="margin:0">${esc(t('nothingHere'))}</p></div>`}</div>`;
+    return `<div><h2 style="gap:8px">${anim ? `<dotlottie-player src="${anim}" background="transparent" speed="1" style="width:32px;height:32px;margin:0" loop autoplay></dotlottie-player>` : ''}<span>${esc(label)} (${l2.length})</span></h2>${l2.map(o => {
+      const isTakeAway = o.order_type === 'take_away';
+      const titleText = isTakeAway ? `${t('takeAway')} · ${o.table_label || ''}` : `${t('table')} ${o.table_label}`;
+      return `<div class="card"><div class="row"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b style="font-size:17px">${esc(titleText)}</b>${orderTypeBadge(o.order_type)}</div><span class="mu">#${o.id} · ${hm(o.created_at)}</span></div>
+      ${o.order_items.filter(x => x.qty - (x.returned_qty || 0) > 0).map(x => `<div class="row" style="align-items:flex-start"><div><span><b class="pr">${x.qty - (x.returned_qty || 0)}x</b> ${esc(x.name)}</span>${x.note ? `<div class="mu" style="font-size:12px;margin-top:2px">📝 ${esc(x.note)}</div>` : ''}</div></div>`).join('')}
+      ${NEXT[st] ? `<button class="btn sm w ${st === 'cooking' ? 'ok' : ''}" style="margin-top:8px" onclick="adv(${o.id},'${NEXT[st]}')">${esc(B[st])}</button>` : ''}</div>`;
+    }).join('') || `<div class="card"><p class="mu" style="margin:0">${esc(t('nothingHere'))}</p></div>`}</div>`;
   };
   return `<div class="wrap"><div class="cols">${col('new', t('newCol'), '')}${col('cooking', t('cookingCol'), LOTTIE.cooking)}${col('serving', t('servingCol'), LOTTIE.serving)}</div></div>`;
 }
 async function adv(id, st) {
   getAudioCtx();
-  const { error } = await sb.from('orders').update({ status: st }).eq('id', id);
-  if (error) return showToast('Failed', error.message, true);
+  const { data, error } = await sb.from('orders').update({ status: st }).eq('id', id).select('id,status');
+  if (error) return showToast('Update failed', error.message, true);
+  if (!data || !data.length) {
+    return showToast('Permission denied', 'Kitchen cannot update this order (check RLS policy).', true);
+  }
   seenOrderStatus[id] = st;
   showToast('✓', `#${id} → ${st}`);
   refresh();
@@ -154,6 +168,7 @@ async function adv(id, st) {
 /* ---------- admin ---------- */
 const remaining = i => i.qty - (i.returned_qty || 0);
 const sessTotal = s => (s.orders || []).reduce((a, o) => a + o.order_items.reduce((x, i) => x + i.price * remaining(i), 0), 0);
+const sessType = s => s.order_type || ((s.orders || [])[0]?.order_type) || 'dine_in';
 
 function branchChips() {
   return `<div class="chips"><button class="chip ${ST.br === 0 ? 'on' : ''}" onclick="setBr(0)">${esc(t('allBranches'))}</button>${ST.brs.map(b => `<button class="chip ${ST.br === b.id ? 'on' : ''}" onclick="setBr(${b.id})">${esc(b.name)}</button>`).join('')}</div>`;
@@ -174,13 +189,27 @@ function dashView() {
 }
 function liveView() {
   const B = btnLbl();
-  let h = branchChips();
-  const l = ST.sess.filter(s => ST.br === 0 || s.tables.branch_id === ST.br);
+  const typeChips = `<div class="chips">
+    <button class="chip ${liveTypeFilter === 'all' ? 'on' : ''}" onclick="setTypeFilter('all')">${esc(t('allTypes'))}</button>
+    <button class="chip ${liveTypeFilter === 'dine_in' ? 'on' : ''}" onclick="setTypeFilter('dine_in')">${esc(t('dineIn'))}</button>
+    <button class="chip ${liveTypeFilter === 'take_away' ? 'on' : ''}" onclick="setTypeFilter('take_away')">${esc(t('takeAway'))}</button>
+  </div>`;
+
+  let h = branchChips() + typeChips + `<div style="margin-bottom:10px"><button class="btn" onclick="openTakeAwayModal()">${esc(t('newTakeAwayBtn'))}</button></div>`;
+  const l = ST.sess.filter(s => {
+    const brOk = ST.br === 0 || s.tables.branch_id === ST.br;
+    const tyOk = liveTypeFilter === 'all' || sessType(s) === liveTypeFilter;
+    return brOk && tyOk;
+  });
   if (!l.length) h += `<div class="card"><p class="mu" style="margin:0">${esc(t('noOpenTables'))}</p></div>`;
   l.forEach(s => {
     const os = (s.orders || []).sort((a, b) => a.id - b.id);
-    h += `<div class="card"><div class="row"><b>${esc(s.tables.branches.name)} · ${esc(t('table'))} ${esc(s.tables.label)}</b>${s.status === 'bill_requested' ? `<span class="badge b">${esc(t('billReq'))}</span>` : `<span class="badge">${esc(t('open'))}</span>`}</div>
-    ${os.map(o => `<div style="border-bottom:1px solid var(--ln);padding:8px 0"><div class="row"><span><b>#${o.id}</b> <span class="badge ${o.status === 'serving' ? 'r' : ''}">${esc(o.status)}</span></span>${NEXT[o.status] ? `<button class="btn g sm" onclick="adv(${o.id},'${NEXT[o.status]}')">${esc(B[o.status])}</button>` : ''}</div>
+    const stype = sessType(s);
+    const heading = stype === 'take_away'
+      ? `${esc(s.tables.branches.name)} · ${esc(os[0]?.table_label || t('takeAway'))}`
+      : `${esc(s.tables.branches.name)} · ${esc(t('table'))} ${esc(s.tables.label)}`;
+    h += `<div class="card"><div class="row"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><b>${heading}</b>${orderTypeBadge(stype)}</div>${s.status === 'bill_requested' ? `<span class="badge b">${esc(t('billReq'))}</span>` : `<span class="badge">${esc(t('open'))}</span>`}</div>
+    ${os.map(o => `<div style="border-bottom:1px solid var(--ln);padding:8px 0"><div class="row"><span><b>#${o.id}</b> ${orderTypeBadge(o.order_type || stype)} <span class="badge ${o.status === 'serving' ? 'r' : ''}">${esc(o.status)}</span></span>${NEXT[o.status] ? `<button class="btn g sm" onclick="adv(${o.id},'${NEXT[o.status]}')">${esc(B[o.status])}</button>` : ''}</div>
       ${o.order_items.map(i => `<div class="row" style="align-items:flex-start"><span class="mu"><b>${remaining(i)}x</b> ${esc(i.name)}${i.returned_qty ? ` <span class="badge b">${i.returned_qty} ${esc(t('returnedTag'))}</span>` : ''}${i.note ? `<div style="font-size:12px;margin-top:2px">📝 ${esc(i.note)}</div>` : ''}</span>${remaining(i) > 0 ? `<button class="btn g sm" onclick="returnItem(${i.id})">↩ ${esc(t('returnBtn'))}</button>` : ''}</div>`).join('')}</div>`).join('') || `<p class="mu">${esc(t('noOrdersYet'))}</p>`}
     <div class="row" style="margin-top:6px"><b>${esc(t('total'))}</b><span class="tot">${money(sessTotal(s))}</span></div>
     <button class="btn ${s.status === 'bill_requested' ? 'ok' : 'g'} w" style="margin-top:6px" onclick="done('${s.id}')">${esc(t('paidDone'))}</button></div>`;
@@ -216,61 +245,43 @@ function admin() {
 }
 
 /* ---------- admin actions ---------- */
-async function tab(k) {
-  ST.tab = k;
-  try {
-    if (k === 'dash') await loadDash();
-    if (k === 'menu') await loadMenu();
-    if (k === 'qr') {
-      const { data } = await sb.from('tables').select('id,label,token,branches(name)').order('id');
-      ST.tables = data || [];
-    }
-  } catch (e) {}
-  render();
-}
-async function setBr(b) { ST.br = b; if (ST.tab === 'dash') { try { await loadDash(); } catch (e) {} } render(); }
-async function setRange(r) { ST.range = r; try { await loadDash(); } catch (e) {} render(); }
+function setTypeFilter(f) { liveTypeFilter = f; render(); }
 
-async function returnItem(id) {
-  const item = ST.sess.flatMap(s => s.orders || []).flatMap(o => o.order_items).find(i => i.id === id);
-  if (!item || remaining(item) < 1) return;
-  const res = await showReturnModal({ name: item.name, max: remaining(item) });
-  if (!res) return;
-  const { data, error } = await sb.rpc('return_item', { p_item_id: id, p_qty: res.qty, p_reason: res.reason });
-  if (error || !data) return showToast('Failed', error ? error.message : 'Not allowed (admin + 2FA, open table only).', true);
-  showToast('✓', `${item.name} ×${res.qty}`);
-  refresh();
-}
-async function done(id) {
-  getAudioCtx();
-  const ok = await showConfirm({ title: t('closeSessionTitle'), text: t('closeSessionText'), lottieUrl: LOTTIE.bill, fallbackEmoji: '🧾', okText: t('paidDoneBtn') });
-  if (!ok) return;
-  const { data, error } = await sb.rpc('close_session', { p_session_id: id });
-  if (error || !data) return showToast('Failed', error ? error.message : 'Not allowed (admin + 2FA required).', true);
-  seenBillSessions.delete(id);
-  showToast('✓', t('paidDoneBtn'));
-  refresh();
-}
-async function upd(id, patch) {
-  const { error } = await sb.from('menu_items').update(patch).eq('id', id);
-  if (error) showToast('Update failed', error.message, true); else showToast('✓', t('menuTab'));
-  await loadMenu(); render();
-}
-async function delItem(id) {
-  const ok = await showConfirm({ title: t('delItemTitle'), text: t('delItemText'), fallbackEmoji: '🗑️', danger: true, okText: t('deleteBtn') });
-  if (!ok) return;
-  const { error } = await sb.from('menu_items').delete().eq('id', id);
-  if (error) showToast('Delete failed', error.message, true); else showToast('✓', t('deleteBtn'));
-  await loadMenu(); render();
-}
-async function addItem() {
-  const n = $('#an').value.trim(), p = +$('#ap').value;
-  if (!n || !p) return showToast('!', t('itemName') + ' + ' + t('pricePlaceholder'), true);
-  const { error } = await sb.from('menu_items').insert({
-    category_id: +$('#ac').value, name: n, name_th: $('#at').value.trim() || null, price: p, image_url: $('#ai').value.trim() || null });
-  if (error) return showToast('Add failed', error.message, true);
-  showToast('✓', n);
-  await loadMenu(); render();
-}
+async function openTakeAwayModal() {
+  if (!ST.menu.length) await loadMenu();
+  const activeMenu = ST.menu.filter(m => m.active);
+  const defaultBr = ST.br || (ST.brs[0] && ST.brs[0].id) || 1;
+  const root = $('#modal-root');
+  root.innerHTML = `<div class="modal-backdrop" id="ta-bg"><div class="modal-card" style="max-width:440px;text-align:left;max-height:85vh;overflow:auto">
+    <div class="modal-title">${esc(t('takeAwayTitle'))}</div>
+    <label class="mu" style="display:block;margin-top:8px">${esc(t('takeAwayBranch'))}</label>
+    <select id="ta-br" class="in">${ST.brs.map(b => `<option value="${b.id}" ${b.id === defaultBr ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>
+    <label class="mu" style="display:block;margin-top:6px">${esc(t('takeAwayLabel'))}</label>
+    <input id="ta-lbl" class="in" placeholder="${esc(t('takeAwayLabelPH'))}">
+    <div style="margin-top:8px;max-height:260px;overflow:auto;border-top:1px solid var(--ln)">
+      ${activeMenu.map(m => `<div style="padding:8px 0;border-bottom:1px solid var(--ln)">
+        <div class="row">
+          <div style="flex:1;min-width:0"><b>${esc(m.name)}</b> <span class="pr">${money(m.price)}</span></div>
+          <input type="number" min="0" max="20" value="0" data-ta-qty="${m.id}" style="width:68px;padding:6px;border:1px solid var(--ln);border-radius:8px;background:var(--card)">
+        </div>
+        <input type="text" maxlength="200" data-ta-note="${m.id}" class="in" style="margin:6px 0 0;padding:7px 9px;font-size:13px" placeholder="${esc(t('takeAwayNotePH'))}">
+      </div>`).join('')}
+    </div>
+    <div class="modal-actions" style="margin-top:12px">
+      <button class="btn g" id="ta-cancel">${esc(t('cancel'))}</button>
+      <button class="btn ok" id="ta-ok">${esc(t('takeAwayCreate'))}</button>
+    </div>
+  </div></div>`;
 
-boot();
+  const close = () => { root.innerHTML = ''; };
+  $('#ta-cancel').onclick = close;
+  $('#ta-bg').onclick = e => { if (e.target.id === 'ta-bg') close(); };
+  $('#ta-ok').onclick = async () => {
+    const items = [];
+    document.querySelectorAll('[data-ta-qty]').forEach(inp => {
+      const id = +inp.dataset.taQty;
+      const qty = parseInt(inp.value, 10) || 0;
+      if (qty > 0) {
+        const noteEl = document.querySelector(`[data-ta-note="${id}"]`);
+        const note = (noteEl?.value || '').trim() || null;
+     
