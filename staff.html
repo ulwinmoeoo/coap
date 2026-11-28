@@ -405,4 +405,71 @@ function admin() {
       return `<div class="card" style="text-align:center"><img src="${q.createDataURL(6, 2)}" alt="QR" style="width:100%;max-width:200px;image-rendering:pixelated"><br><b>${esc(t.branches.name)} · Table ${esc(t.label)}</b></div>`;
     }).join('')}</div>`;
   } else {
-    h += `<div class="card" id="addf"><b>➕ Add new menu item</b><select id="ac" class="in">${ST.cats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</
+    h += `<div class="card" id="addf"><b>➕ Add new menu item</b>
+    <select id="ac" class="in">${ST.cats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
+    <input id="an" class="in" placeholder="Name"><input id="at" class="in" placeholder="Thai name"><input id="ap" class="in" type="number" placeholder="Price (฿)">
+    <input id="ai" class="in" placeholder="Photo URL (optional)"><button class="btn w" style="margin-top:6px" onclick="addItem()">Add</button></div>`;
+    ST.cats.forEach(c => {
+      const l = ST.menu.filter(m => m.category_id === c.id); if (!l.length) return;
+      h += `<h2>${esc(c.name)}</h2><div class="card" style="padding:4px 12px">${l.map(i => `<div class="ar">
+      <div style="flex:1;min-width:0"><b>${esc(i.name)}</b><br><span class="mu">${esc(i.name_th)}</span></div>
+      <input type="number" value="${i.price}" onchange="upd(${i.id},{price:+this.value})">
+      <label><input type="checkbox" ${i.active ? 'checked' : ''} onchange="upd(${i.id},{active:this.checked})"> on</label>
+      <button class="btn g sm" onclick="delItem(${i.id})">✕</button></div>`).join('')}</div>`;
+    });
+  }
+  return h + '</div>';
+}
+
+async function tab(t) {
+  ST.tab = t;
+  if (t === 'menu') await loadMenu();
+  if (t === 'qr') {
+    const { data } = await sb.from('tables').select('id,label,token,branches(name)').order('id');
+    ST.tables = data || [];
+  }
+  render();
+}
+function setBr(b) { ST.br = b; render(); }
+
+async function done(id) {
+  getAudioCtx();
+  const ok = await showConfirm({
+    title: 'Payment received?', text: 'This will end the table session. The next QR scan starts a new customer.',
+    lottieUrl: LOTTIE.bill, fallbackEmoji: '🧾', okText: 'Paid – Done'
+  });
+  if (!ok) return;
+  const { error } = await sb.rpc('close_session', { p_session_id: id });
+  if (error) return showToast('Failed', error.message, true);
+  seenBillSessions.delete(id);
+  showToast('Session closed', 'Table is ready for a new customer.');
+  refresh();
+}
+async function upd(id, patch) {
+  const { error } = await sb.from('menu_items').update(patch).eq('id', id);
+  if (error) showToast('Update failed', error.message, true); else showToast('Saved', 'Menu updated.');
+  await loadMenu(); render();
+}
+async function delItem(id) {
+  const ok = await showConfirm({
+    title: 'Delete this item?', text: 'This cannot be undone.',
+    fallbackEmoji: '🗑️', danger: true, okText: 'Delete'
+  });
+  if (!ok) return;
+  const { error } = await sb.from('menu_items').delete().eq('id', id);
+  if (error) showToast('Delete failed', error.message, true); else showToast('Deleted', 'Item removed from the menu.');
+  await loadMenu(); render();
+}
+async function addItem() {
+  const n = $('#an').value.trim(), p = +$('#ap').value;
+  if (!n || !p) return showToast('Missing info', 'Enter a name and a price.', true);
+  const { error } = await sb.from('menu_items').insert({
+    category_id: +$('#ac').value, name: n, name_th: $('#at').value.trim() || null,
+    price: p, image_url: $('#ai').value.trim() || null
+  });
+  if (error) return showToast('Add failed', error.message, true);
+  showToast('Added', n + ' is now on the menu.');
+  await loadMenu(); render();
+}
+boot();
+</script></body></html>
