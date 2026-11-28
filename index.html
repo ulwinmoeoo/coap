@@ -17,6 +17,7 @@
     gap: 6px;
     margin-bottom: 12px;
     flex-wrap: wrap;
+    justify-content: center;
   }
   .lang-pill {
     border: 1px solid var(--ln);
@@ -33,6 +34,10 @@
     background: var(--ac-soft);
     border-color: var(--ac);
     color: var(--ac-2);
+  }
+  .chips {
+    justify-content: center;
+    flex-wrap: wrap;
   }
   .bill-alert {
     background: var(--err-soft);
@@ -273,6 +278,10 @@ let S = null, cats = [], menu = [], cart = [], tab = 'menu', cat = 0, pollTimer 
 const orderStatusById = new Map();
 let notiInitialized = false;
 
+function activeSessionToken() {
+  return S?.token || TOKEN;
+}
+
 function statusLabel(st) {
   return st === 'cooking' ? t('statusCooking') : st === 'serving' ? t('statusServing') : t('statusNew');
 }
@@ -367,16 +376,25 @@ async function boot() {
   cats = c.data || [];
   menu = m.data || [];
   render();
-  sb.channel('s:' + S.session_id)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: 'session_id=eq.' + S.session_id }, refresh)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'sessions', filter: 'id=eq.' + S.session_id }, refresh)
+  const chanKey = S.session_id || TOKEN;
+  const filterExpr = S.session_id ? 'session_id=eq.' + S.session_id : undefined;
+  const ordersSub = filterExpr
+    ? { event: '*', schema: 'public', table: 'orders', filter: filterExpr }
+    : { event: '*', schema: 'public', table: 'orders' };
+  const sessionsSub = S.session_id
+    ? { event: '*', schema: 'public', table: 'sessions', filter: 'id=eq.' + S.session_id }
+    : { event: '*', schema: 'public', table: 'sessions' };
+  sb.channel('s:' + chanKey)
+    .on('postgres_changes', ordersSub, refresh)
+    .on('postgres_changes', sessionsSub, refresh)
     .subscribe();
   pollTimer = setInterval(refresh, 4000);
 }
 
 async function refresh() {
-  if (!TOKEN) return;
-  const { data } = await sb.rpc('my_session', { p_token: TOKEN });
+  const tok = activeSessionToken();
+  if (!tok) return;
+  const { data } = await sb.rpc('my_session', { p_token: tok });
   if (!data) return;
   if (data.status === 'closed') {
     clearInterval(pollTimer);
@@ -522,8 +540,9 @@ function setItemNote(id, val) {
 }
 async function send() {
   if (S.status === 'bill_requested') return showToast(t('billRequestedBannerTitle'), t('billRequestedBannerText'), true);
+  const tok = activeSessionToken();
   const { error } = await sb.rpc('place_order', {
-    p_session: TOKEN,
+    p_session: tok,
     p_items: cart.map(x => ({ id: x.id, qty: x.qty, note: (x.note || '').trim() || null }))
   });
   if (error) return showToast('Order failed', error.message, true);
@@ -532,8 +551,9 @@ async function send() {
   await refresh();
 }
 async function switchToTakeAway(orderId) {
+  const tok = activeSessionToken();
   const { error } = await sb.rpc('switch_order_to_takeaway', {
-    p_session: TOKEN,
+    p_session: tok,
     p_order_id: orderId
   });
   if (error) return showToast('Switch failed', error.message, true);
@@ -551,7 +571,8 @@ async function bill() {
     cancelText: t('cancel')
   });
   if (!ok) return;
-  const { error } = await sb.rpc('request_bill', { p_session: TOKEN });
+  const tok = activeSessionToken();
+  const { error } = await sb.rpc('request_bill', { p_session: tok });
   if (error) return showToast('Bill request failed', error.message, true);
   showToast(t('billSent'), '', false, '', '🧾');
   await refresh();
