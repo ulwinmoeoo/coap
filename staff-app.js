@@ -1,3 +1,7 @@
+window.addEventListener('error', (e) => {
+  document.body.innerHTML = `<pre style="padding:16px;color:#b91c1c;background:#fff;white-space:pre-wrap">JS Error: ${e.message}\n${e.filename}:${e.lineno}</pre>`;
+});
+
 let liveTypeFilter = 'all';
 
 async function boot() {
