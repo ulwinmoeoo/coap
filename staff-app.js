@@ -344,4 +344,114 @@ async function openTakeAwayModal() {
       const qty = parseInt(inp.value, 10) || 0;
       if (qty > 0) {
         const noteEl = document.querySelector(`[data-ta-note="${id}"]`);
-        const note = (noteEl?.value || '').
+        const note = (noteEl?.value || '').trim() || null;
+        items.push({ id, qty, note });
+      }
+    });
+    if (!items.length) return showToast('!', t('takeAwayNeedItem'), true);
+    const brId = +$('#ta-br').value;
+    const lbl = $('#ta-lbl').value.trim() || 'Take Away';
+    const { data, error } = await sb.rpc('create_takeaway_order', {
+      p_branch_id: brId,
+      p_label: lbl,
+      p_items: items
+    });
+    if (error) return showToast('Failed', error.message, true);
+    close();
+    showToast('✓', `${t('takeAwayCreated')} #${data?.order_id || ''}`);
+    refresh();
+  };
+}
+
+async function tab(k) {
+  ST.tab = k;
+  try {
+    if (k === 'dash') await loadDash();
+    if (k === 'menu') await loadMenu();
+    if (k === 'qr') {
+      const { data } = await sb.from('tables').select('id,label,token,branches(name)').order('id');
+      ST.tables = data || [];
+    }
+  } catch (e) {}
+  render();
+}
+
+async function setBr(b) {
+  ST.br = b;
+  if (ST.tab === 'dash') { try { await loadDash(); } catch (e) {} }
+  render();
+}
+
+async function setRange(r) {
+  ST.range = r;
+  try { await loadDash(); } catch (e) {}
+  render();
+}
+
+async function returnItem(id) {
+  const item = ST.sess.flatMap(s => s.orders || []).flatMap(o => o.order_items).find(i => i.id === id);
+  if (!item || remaining(item) < 1) return;
+  const res = await showReturnModal({ name: item.name, max: remaining(item) });
+  if (!res) return;
+  const { data, error } = await sb.rpc('return_item', { p_item_id: id, p_qty: res.qty, p_reason: res.reason });
+  if (error || !data) return showToast('Failed', error ? error.message : 'Not allowed (admin + 2FA, open table only).', true);
+  showToast('✓', `${item.name} ×${res.qty}`);
+  refresh();
+}
+
+async function done(id) {
+  getAudioCtx();
+  const ok = await showConfirm({
+    title: t('closeSessionTitle'),
+    text: t('closeSessionText'),
+    lottieUrl: LOTTIE.bill,
+    fallbackEmoji: '🧾',
+    okText: t('paidDoneBtn')
+  });
+  if (!ok) return;
+  const { data, error } = await sb.rpc('close_session', { p_session_id: id });
+  if (error || !data) return showToast('Failed', error ? error.message : 'Not allowed (admin + 2FA required).', true);
+  seenBillSessions.delete(id);
+  showToast('✓', t('paidDoneBtn'));
+  refresh();
+}
+
+async function upd(id, patch) {
+  const { error } = await sb.from('menu_items').update(patch).eq('id', id);
+  if (error) showToast('Update failed', error.message, true); else showToast('✓', t('menuTab'));
+  await loadMenu();
+  render();
+}
+
+async function delItem(id) {
+  const ok = await showConfirm({
+    title: t('delItemTitle'),
+    text: t('delItemText'),
+    fallbackEmoji: '🗑️',
+    danger: true,
+    okText: t('deleteBtn')
+  });
+  if (!ok) return;
+  const { error } = await sb.from('menu_items').delete().eq('id', id);
+  if (error) showToast('Delete failed', error.message, true); else showToast('✓', t('deleteBtn'));
+  await loadMenu();
+  render();
+}
+
+async function addItem() {
+  const n = $('#an').value.trim(), p = +$('#ap').value;
+  if (!n || !p) return showToast('!', t('itemName') + ' + ' + t('pricePlaceholder'), true);
+  const { error } = await sb.from('menu_items').insert({
+    category_id: +$('#ac').value,
+    name: n,
+    name_th: $('#at').value.trim() || null,
+    price: p,
+    image_url: $('#ai').value.trim() || null
+  });
+  if (error) return showToast('Add failed', error.message, true);
+  showToast('✓', n);
+  await loadMenu();
+  render();
+}
+
+boot();
