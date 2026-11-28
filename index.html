@@ -70,10 +70,12 @@ function showFatalError(msg) {
 
 let sb = null;
 try {
-  if (!window.supabase || !window.SUPABASE_URL || !window.SUPABASE_ANON_KEY || String(window.SUPABASE_URL).includes('YOUR_PROJECT')) {
-    showFatalError('Please set SUPABASE_URL and SUPABASE_ANON_KEY in config.js.');
+  const cfgUrl = window.CFG?.url || window.SUPABASE_URL;
+  const cfgKey = window.CFG?.key || window.SUPABASE_ANON_KEY;
+  if (!window.supabase || !cfgUrl || !cfgKey || String(cfgUrl).includes('YOUR_PROJECT')) {
+    showFatalError('Please set url and key in window.CFG or config.js.');
   } else {
-    sb = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY);
+    sb = window.supabase.createClient(cfgUrl, cfgKey);
   }
 } catch (e) {
   showFatalError(e.message || String(e));
