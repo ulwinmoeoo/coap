@@ -6,6 +6,11 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://unpkg.com/@dotlottie/player-component@2.7.12/dist/dotlottie-player.mjs" type="module"></script>
 <script src="config.js"></script>
+<style>
+.lang-row{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
+.lang-chip{padding:5px 10px;border-radius:999px;border:1px solid var(--ln);background:var(--card,#181c26);color:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.lang-chip.on{background:var(--ac,#ff7a00);color:#fff;border-color:transparent}
+</style>
 </head><body>
 <div id="toast-box"></div>
 <div id="modal-root"></div>
@@ -20,10 +25,236 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const money = n => '฿' + Number(n).toLocaleString();
 const EM = ['🥗','🍛','🍚','🥟','🍲','🍗','🥬','🥤','🧋'];
-const LBL = {new:'Received', cooking:'Cooking', serving:'Serving'};
 const T = new URLSearchParams(location.search).get('t');
-const S = {tok:null, branch:'', table:'', menu:[], cats:[], cart:{}, cat:0, tab:'menu', data:null, sheet:false, err:''};
+
+const LANGS = [
+  { code: 'en', label: 'EN' },
+  { code: 'th', label: 'ไทย' },
+  { code: 'my', label: 'မြန်မာ' },
+  { code: 'ru', label: 'RU' }
+];
+
+const I18N = {
+  en: {
+    loading: 'Loading menu...',
+    scanTitle: 'Scan QR Code',
+    scanSub: 'Please scan the QR code on your table to start ordering.',
+    invalidTitle: 'Invalid QR code',
+    invalidSub: 'Please ask a staff member for assistance.',
+    bootErrTitle: 'Unable to Load Menu',
+    bootErrSub: 'Please check your connection or scan the table QR code again.',
+    retry: 'Try Again',
+    table: 'Table',
+    testBtn: '🔔 Test',
+    allowBtn: '🔔 Allow',
+    active: 'Active',
+    billRequested: 'Bill Requested',
+    menu: 'Menu',
+    myOrders: 'My orders',
+    billPausedTitle: '🧾 Bill requested',
+    billPausedSub: 'New orders are paused while preparing your bill.',
+    billWaitSub: 'Please wait a moment for a staff member.',
+    all: 'All',
+    add: '+ Add',
+    viewCart: '🛒 View cart',
+    noOrdersYet: 'No orders yet. Pick something delicious from the menu!',
+    grandTotal: 'Grand Total',
+    callBill: '🧾 Call for the bill',
+    yourCart: 'Your cart',
+    close: '✕ Close',
+    total: 'Total',
+    placeOrder: 'Place order 🚀',
+    cancel: 'Cancel',
+    confirmOrderTitle: 'Place this order?',
+    confirmOrderBtn: 'Place order',
+    orderFailed: 'Order failed',
+    orderFailedSub: 'Could not place the order. Please try again or ask a staff member.',
+    orderSentTitle: 'Order sent!',
+    orderSentSub: 'The kitchen has received your order.',
+    ok: 'OK',
+    callBillTitle: 'Call for the bill?',
+    callBillSub: 'A staff member will come to your table. You won’t be able to order more after this.',
+    callBillBtn: 'Call bill',
+    billSentToast: 'Bill requested',
+    billSentSub: 'Please wait for a staff member.',
+    thankYouTitle: 'Thank you! 🙏',
+    thankYouSub: 'This table session has ended. Scan the QR code again to start a new order.',
+    stNew: 'Received',
+    stCooking: 'Cooking',
+    stServing: 'Serving',
+    addedSub: 'Added to your order'
+  },
+  th: {
+    loading: 'กำลังโหลดเมนู...',
+    scanTitle: 'สแกน QR Code',
+    scanSub: 'กรุณาสแกน QR Code ที่โต๊ะของคุณเพื่อเริ่มสั่งอาหาร',
+    invalidTitle: 'QR Code ไม่ถูกต้อง',
+    invalidSub: 'กรุณาติดต่อพนักงานเพื่อขอความช่วยเหลือ',
+    bootErrTitle: 'ไม่สามารถโหลดเมนูได้',
+    bootErrSub: 'กรุณาตรวจสอบการเชื่อมต่อหรือสแกน QR Code ที่โต๊ะอีกครั้ง',
+    retry: 'ลองอีกครั้ง',
+    table: 'โต๊ะ',
+    testBtn: '🔔 ทดสอบ',
+    allowBtn: '🔔 อนุญาต',
+    active: 'ใช้งานอยู่',
+    billRequested: 'ขอเช็กบิลแล้ว',
+    menu: 'เมนู',
+    myOrders: 'ออเดอร์ของฉัน',
+    billPausedTitle: '🧾 ขอเช็กบิลแล้ว',
+    billPausedSub: 'งดสั่งเพิ่มชั่วคราวระหว่างเตรียมบิล',
+    billWaitSub: 'กรุณารอพนักงานสักครู่',
+    all: 'ทั้งหมด',
+    add: '+ เพิ่ม',
+    viewCart: '🛒 ดูตะกร้า',
+    noOrdersYet: 'ยังไม่มีรายการสั่ง เลือกเมนูอร่อยจากรายการได้เลย!',
+    grandTotal: 'ยอดรวมทั้งหมด',
+    callBill: '🧾 เรียกเช็กบิล',
+    yourCart: 'ตะกร้าของคุณ',
+    close: '✕ ปิด',
+    total: 'รวม',
+    placeOrder: 'ยืนยันสั่งอาหาร 🚀',
+    cancel: 'ยกเลิก',
+    confirmOrderTitle: 'ยืนยันการสั่งอาหารนี้ไหม?',
+    confirmOrderBtn: 'ยืนยันสั่ง',
+    orderFailed: 'สั่งอาหารไม่สำเร็จ',
+    orderFailedSub: 'ไม่สามารถส่งออเดอร์ได้ กรุณาลองอีกครั้งหรือแจ้งพนักงาน',
+    orderSentTitle: 'ส่งออเดอร์แล้ว!',
+    orderSentSub: 'ห้องครัวได้รับรายการของคุณแล้ว',
+    ok: 'ตกลง',
+    callBillTitle: 'เรียกเช็กบิลใช่ไหม?',
+    callBillSub: 'พนักงานจะไปที่โต๊ะของคุณ และจะไม่สามารถสั่งเพิ่มได้หลังเรียกบิล',
+    callBillBtn: 'เรียกบิล',
+    billSentToast: 'เรียกเช็กบิลแล้ว',
+    billSentSub: 'กรุณารอพนักงานสักครู่',
+    thankYouTitle: 'ขอบคุณครับ/ค่ะ! 🙏',
+    thankYouSub: 'จบการใช้งานสำหรับโต๊ะนี้แล้ว สแกน QR Code ใหม่เพื่อเริ่มออเดอร์ถัดไป',
+    stNew: 'รับออเดอร์แล้ว',
+    stCooking: 'กำลังปรุง',
+    stServing: 'กำลังเสิร์ฟ',
+    addedSub: 'เพิ่มลงในออเดอร์แล้ว'
+  },
+  my: {
+    loading: 'မီနူး ဖွင့်နေပါသည်...',
+    scanTitle: 'QR Code စကန်ဖတ်ပါ',
+    scanSub: 'မှာယူရန် သင့်စားပွဲပေါ်ရှိ QR Code ကို စကန်ဖတ်ပါ။',
+    invalidTitle: 'QR Code မမှန်ပါ',
+    invalidSub: 'ဝန်ထမ်းကို အကူအညီ တောင်းခံပါ။',
+    bootErrTitle: 'မီနူး ဖွင့်မရပါ',
+    bootErrSub: 'အင်တာနက် သို့မဟုတ် စားပွဲ QR Code ကို ထပ်စစ်ကြည့်ပါ။',
+    retry: 'ထပ်စမ်းမည်',
+    table: 'စားပွဲ',
+    testBtn: '🔔 စမ်းမည်',
+    allowBtn: '🔔 ဖွင့်မည်',
+    active: 'ဖွင့်ထားသည်',
+    billRequested: 'ဘေလ် တောင်းထားသည်',
+    menu: 'မီနူး',
+    myOrders: 'မှာထားသော စာရင်း',
+    billPausedTitle: '🧾 ဘေလ် တောင်းထားပါသည်',
+    billPausedSub: 'ဘေလ် ပြင်ဆင်နေစဉ် အမှာအသစ် တင်မရပါ။',
+    billWaitSub: 'ဝန်ထမ်း လာရောက်သည်အထိ ခဏစောင့်ပါ။',
+    all: 'အားလုံး',
+    add: '+ ထည့်မည်',
+    viewCart: '🛒 ခြင်းတောင်းကြည့်ရန်',
+    noOrdersYet: 'မှာထားတာ မရှိသေးပါ။ မီနူးထဲမှ နှစ်သက်ရာ ရွေးချယ်ပါ။',
+    grandTotal: 'စုစုပေါင်း ကျသင့်ငွေ',
+    callBill: '🧾 ဘေလ် တောင်းမည်',
+    yourCart: 'သင့် ခြင်းတောင်း',
+    close: '✕ ပိတ်မည်',
+    total: 'စုစုပေါင်း',
+    placeOrder: 'အမှာတင်မည် 🚀',
+    cancel: 'မလုပ်တော့ပါ',
+    confirmOrderTitle: 'ဒီအမှာကို တင်မှာ သေချာလား?',
+    confirmOrderBtn: 'အမှာတင်မည်',
+    orderFailed: 'အမှာတင်မရပါ',
+    orderFailedSub: 'ထပ်စမ်းကြည့်ပါ သို့မဟုတ် ဝန်ထမ်းကို ပြောပါ။',
+    orderSentTitle: 'အမှာ ပို့ပြီးပါပြီ!',
+    orderSentSub: 'မီးဖိုချောင်မှ သင့်အမှာကို လက်ခံရရှိပါပြီ။',
+    ok: 'ကောင်းပြီ',
+    callBillTitle: 'ဘေလ် တောင်းမှာ သေချာလား?',
+    callBillSub: 'ဝန်ထမ်း လာရောက်ပါမည်။ ဘေလ်တောင်းပြီးနောက် ထပ်မှာ၍ မရပါ။',
+    callBillBtn: 'ဘေလ် တောင်းမည်',
+    billSentToast: 'ဘေလ် တောင်းပြီးပါပြီ',
+    billSentSub: 'ဝန်ထမ်းကို ခဏစောင့်ပေးပါ။',
+    thankYouTitle: 'ကျေးဇူးတင်ပါတယ်! 🙏',
+    thankYouSub: 'ဤစားပွဲ session ပြီးဆုံးသွားပါပြီ။ အသစ်မှာရန် QR ကို ထပ်စကန်ဖတ်ပါ။',
+    stNew: 'လက်ခံရရှိသည်',
+    stCooking: 'ချက်ပြုတ်နေသည်',
+    stServing: 'ချပေးနေသည်',
+    addedSub: 'အမှာစာရင်းထဲ ထည့်ပြီးပါပြီ'
+  },
+  ru: {
+    loading: 'Загрузка меню...',
+    scanTitle: 'Сканируйте QR-код',
+    scanSub: 'Отсканируйте QR-код на вашем столе, чтобы начать заказ.',
+    invalidTitle: 'Неверный QR-код',
+    invalidSub: 'Обратитесь за помощью к сотруднику.',
+    bootErrTitle: 'Не удалось загрузить меню',
+    bootErrSub: 'Проверьте подключение или отсканируйте QR-код ещё раз.',
+    retry: 'Повторить',
+    table: 'Стол',
+    testBtn: '🔔 Тест',
+    allowBtn: '🔔 Разрешить',
+    active: 'Активен',
+    billRequested: 'Запрошен счёт',
+    menu: 'Меню',
+    myOrders: 'Мои заказы',
+    billPausedTitle: '🧾 Счёт запрошен',
+    billPausedSub: 'Новые заказы приостановлены на время подготовки счёта.',
+    billWaitSub: 'Пожалуйста, подождите сотрудника.',
+    all: 'Все',
+    add: '+ Добавить',
+    viewCart: '🛒 Корзина',
+    noOrdersYet: 'Заказов пока нет. Выберите что-нибудь вкусное из меню!',
+    grandTotal: 'Итого к оплате',
+    callBill: '🧾 Позвать для счёта',
+    yourCart: 'Ваш заказ',
+    close: '✕ Закрыть',
+    total: 'Итого',
+    placeOrder: 'Оформить заказ 🚀',
+    cancel: 'Отмена',
+    confirmOrderTitle: 'Отправить этот заказ?',
+    confirmOrderBtn: 'Подтвердить',
+    orderFailed: 'Ошибка заказа',
+    orderFailedSub: 'Не удалось отправить заказ. Попробуйте снова или позовите персонал.',
+    orderSentTitle: 'Заказ отправлен!',
+    orderSentSub: 'Кухня уже приняла ваш заказ.',
+    ok: 'ОК',
+    callBillTitle: 'Запросить счёт?',
+    callBillSub: 'Сотрудник подойдёт к вашему столу. После этого новые заказы недоступны.',
+    callBillBtn: 'Запросить счёт',
+    billSentToast: 'Счёт запрошен',
+    billSentSub: 'Пожалуйста, подождите сотрудника.',
+    thankYouTitle: 'Спасибо! 🙏',
+    thankYouSub: 'Сессия за этим столом завершена. Отсканируйте QR-код для нового заказа.',
+    stNew: 'Принят',
+    stCooking: 'Готовится',
+    stServing: 'Подаётся',
+    addedSub: 'Добавлено в заказ'
+  }
+};
+
+let savedLang = 'en';
+try {
+  const l = localStorage.getItem('coap_lang');
+  if (l && I18N[l]) savedLang = l;
+} catch (e) {}
+
+const S = {tok:null, branch:'', table:'', menu:[], cats:[], cart:{}, cat:0, tab:'menu', data:null, sheet:false, err:'', lang:savedLang};
+const t = k => (I18N[S.lang] && I18N[S.lang][k]) || I18N.en[k] || k;
+const lblStatus = () => ({ new: t('stNew'), cooking: t('stCooking'), serving: t('stServing') });
 const view = h => { const el = $('#app'); if (el) el.innerHTML = h; };
+
+function langBarHtml() {
+  return `<div class="lang-row">${LANGS.map(x => `<button type="button" class="lang-chip ${S.lang === x.code ? 'on' : ''}" onclick="setLang('${x.code}')">${x.label}</button>`).join('')}</div>`;
+}
+
+function setLang(code) {
+  if (!I18N[code]) return;
+  S.lang = code;
+  document.documentElement.lang = code;
+  try { localStorage.setItem('coap_lang', code); } catch (e) {}
+  render();
+}
 
 function withTimeout(promise, ms = 6000, label = 'Request timed out') {
   return Promise.race([
@@ -35,10 +266,11 @@ function withTimeout(promise, ms = 6000, label = 'Request timed out') {
 function showBootError(msg) {
   view(`<div class="center">
     <div style="font-size:42px;margin-bottom:8px">🍽️</div>
-    <h1>Unable to Load Menu</h1>
+    ${langBarHtml()}
+    <h1>${esc(t('bootErrTitle'))}</h1>
     <p class="err" style="word-break:break-word">${esc(msg)}</p>
-    <p class="mu">Please check your connection or scan the table QR code again.</p>
-    <button class="btn w" onclick="location.reload()">Try Again</button>
+    <p class="mu">${esc(t('bootErrSub'))}</p>
+    <button class="btn w" onclick="location.reload()">${esc(t('retry'))}</button>
   </div>`);
 }
 
@@ -59,9 +291,6 @@ const LOTTIE = {
   thankYou: 'https://lottie.host/9f8e7d6c-5b4a-4321-8fed-cba987654321/pNRf1iVP7Y.lottie'
 };
 
-/* =========================================================
-   RELIABLE SOUND + WEB PUSH NOTIFICATION ENGINE
-   ========================================================= */
 let audioCtx = null;
 function getAudioCtx() {
   if (!audioCtx) {
@@ -184,7 +413,7 @@ function flyToMyOrders(sourceEl, item, emoji) {
   }, 630);
 }
 
-function showItemToast({ name, price, img, emoji = '🍽️', sub = 'Added to your order', error = false }) {
+function showItemToast({ name, price, img, emoji = '🍽️', sub = '', error = false }) {
   const box = $('#toast-box');
   if (!box) return;
   if (box.children.length > 2) box.firstChild.remove();
@@ -194,7 +423,7 @@ function showItemToast({ name, price, img, emoji = '🍽️', sub = 'Added to yo
     <div class="toast-thumb">${img ? `<img src="${esc(img)}" alt="">` : esc(emoji)}</div>
     <div class="toast-info">
       <div class="toast-title">${esc(name)}</div>
-      <div class="toast-sub">${esc(sub)}</div>
+      <div class="toast-sub">${esc(sub || t('addedSub'))}</div>
       ${price !== undefined ? `<div class="toast-price">${money(price)}</div>` : ''}
     </div>
     <div class="toast-check">${error ? '!' : '✓'}</div>
@@ -210,7 +439,7 @@ function showConfirmModal({ title, text, lottieUrl, fallbackEmoji = '❓', items
     const summaryHtml = items.length ? `
       <div class="summary-box">
         ${items.map(x => `<div class="summary-item"><span>${esc(x.qty)}x ${esc(x.name)}</span><b>${money(x.price * x.qty)}</b></div>`).join('')}
-        ${total !== undefined ? `<div class="summary-total"><span class="mu">Total</span><span class="tot">${money(total)}</span></div>` : ''}
+        ${total !== undefined ? `<div class="summary-total"><span class="mu">${esc(t('total'))}</span><span class="tot">${money(total)}</span></div>` : ''}
       </div>` : '';
     root.innerHTML = `<div class="modal-backdrop" id="m-bg">
       <div class="modal-card">
@@ -219,7 +448,7 @@ function showConfirmModal({ title, text, lottieUrl, fallbackEmoji = '❓', items
         <div class="modal-text">${esc(text)}</div>
         ${summaryHtml}
         <div class="modal-actions">
-          ${showCancel ? `<button class="btn g" id="m-cancel">Cancel</button>` : ''}
+          ${showCancel ? `<button class="btn g" id="m-cancel">${esc(t('cancel'))}</button>` : ''}
           <button class="btn" id="m-ok">${esc(okText)}</button>
         </div>
       </div>
@@ -235,7 +464,7 @@ async function init() {
   if (!sb) return;
   try {
     if (!T) {
-      return view(`<div class="center"><div style="font-size:48px;margin-bottom:8px">📱</div><h1>Scan QR Code</h1><p class="mu">Please scan the QR code on your table to start ordering.</p></div>`);
+      return view(`<div class="center"><div style="font-size:48px;margin-bottom:8px">📱</div>${langBarHtml()}<h1>${esc(t('scanTitle'))}</h1><p class="mu">${esc(t('scanSub'))}</p></div>`);
     }
     const key = 's:' + T;
     let st = null;
@@ -248,7 +477,7 @@ async function init() {
     if (!st) {
       const { data, error } = await withTimeout(sb.rpc('start_session', { p_table: T }), 6000, 'Starting session timed out');
       if (error || !data) {
-        return view(`<div class="center"><div style="font-size:48px">⚠️</div><h1>Invalid QR code</h1><p class="mu">Please ask a staff member for assistance.</p></div>`);
+        return view(`<div class="center"><div style="font-size:48px">⚠️</div>${langBarHtml()}<h1>${esc(t('invalidTitle'))}</h1><p class="mu">${esc(t('invalidSub'))}</p></div>`);
       }
       st = { tok: data.session, branch: data.branch, table: data.table };
       try { sessionStorage.setItem(key, JSON.stringify(st)); } catch (e) {}
@@ -272,229 +501,11 @@ async function init() {
 function ended() {
   try { sessionStorage.removeItem('s:' + T); } catch (e) {}
   sendWebPush('🙏 Thank You!', 'Your table session has ended.', 'session-ended');
-  view(`<div class="center">${lottieBox(LOTTIE.thankYou, 128, '🎊')}<h1>Thank you! 🙏</h1><p class="mu">This table session has ended. Scan the QR code again to start a new order.</p></div>`);
+  view(`<div class="center">${lottieBox(LOTTIE.thankYou, 128, '🎊')}${langBarHtml()}<h1>${esc(t('thankYouTitle'))}</h1><p class="mu">${esc(t('thankYouSub'))}</p></div>`);
 }
 
 let last = '';
 let prevOrderStatus = {};
 let initializedOrders = false;
 
-function checkCustomerOrderNotis(data) {
-  const orders = (data && data.orders) || [];
-  orders.forEach(o => {
-    const prev = prevOrderStatus[o.id];
-    if (initializedOrders && prev && prev !== o.status) {
-      if (o.status === 'cooking') {
-        sendWebPush('🍳 Order #' + o.id + ' is Cooking', `Table ${S.table} · Your food is being prepared now.`, 'ord-' + o.id);
-        showItemToast({ name: `Order #${o.id} is Cooking`, sub: 'Kitchen started preparing your food.', emoji: '🍳' });
-      } else if (o.status === 'serving') {
-        sendWebPush('🍽️ Order #' + o.id + ' is Serving', `Table ${S.table} · Your order is on the way!`, 'ord-' + o.id);
-        showItemToast({ name: `Order #${o.id} is Serving`, sub: 'Your food is being served to your table!', emoji: '🍽️' });
-      }
-    }
-    prevOrderStatus[o.id] = o.status;
-  });
-  initializedOrders = true;
-}
-
-async function poll() {
-  if (!sb || !S.tok) return;
-  try {
-    const { data } = await withTimeout(sb.rpc('my_session', { p_session: S.tok }), 5000, 'Poll timeout');
-    if (data && data.status === 'closed') { S.tok = null; return ended(); }
-    if (data) checkCustomerOrderNotis(data);
-    const j = JSON.stringify(data);
-    if (j !== last) { last = j; S.data = data; render(); }
-  } catch (e) {}
-}
-
-function centerActiveChip(smooth = true) {
-  const run = () => {
-    const bar = $('.chips');
-    const activeChip = $('.chips .chip.on');
-    if (!bar || !activeChip) return;
-    const targetLeft = activeChip.offsetLeft - (bar.clientWidth - activeChip.offsetWidth) / 2;
-    const maxScroll = Math.max(0, bar.scrollWidth - bar.clientWidth);
-    const clampedLeft = Math.max(0, Math.min(targetLeft, maxScroll));
-    bar.scrollTo({
-      left: clampedLeft,
-      behavior: smooth ? 'smooth' : 'auto'
-    });
-  };
-  requestAnimationFrame(() => {
-    run();
-    setTimeout(run, 60);
-  });
-}
-
-function render() {
-  const d = S.data || { status: 'open', orders: [] };
-  const billing = d.status === 'bill_requested';
-  const cnt = Object.values(S.cart).reduce((a, b) => a + b, 0);
-  const ctot = Object.entries(S.cart).reduce((a, [id, q]) => a + q * S.menu.find(m => m.id == id).price, 0);
-  const pushGranted = ('Notification' in window) && Notification.permission === 'granted';
-
-  let h = `<div class="wrap">
-  <div class="header-bar">
-    <div>
-      <div class="header-title">🍽 ${esc(S.branch)}</div>
-      <div class="header-sub">Table ${esc(S.table)}</div>
-    </div>
-    <div style="display:flex;align-items:center;gap:6px">
-      <button class="btn g sm" onclick="enableNotiAndSound()" title="Test & Enable Notifications">${pushGranted ? '🔔 Test' : '🔔 Allow'}</button>
-      <span class="badge ${billing ? 'b' : 'r'}">${billing ? 'Bill Requested' : 'Active'}</span>
-    </div>
-  </div>
-  <div class="seg-tabs">
-    <button class="seg-btn ${S.tab=='menu'?'on':''}" onclick="go('menu')">Menu</button>
-    <button id="my-orders-tab" class="seg-btn ${S.tab=='orders'?'on':''}" onclick="go('orders')">My orders (${d.orders.length})</button>
-  </div>`;
-
-  if (S.tab == 'menu') {
-    if (billing) h += `<div class="card" style="border-color:var(--ac)"><b>🧾 Bill requested</b><div class="mu">New orders are paused while preparing your bill.</div></div>`;
-    h += `<div class="chips"><button class="chip ${S.cat===0?'on':''}" onclick="setCat(0)">All</button>${S.cats.map(c => `<button class="chip ${S.cat===c.id?'on':''}" onclick="setCat(${c.id})">${esc(c.name)}</button>`).join('')}</div>`;
-    S.cats.filter(c => S.cat === 0 || S.cat === c.id).forEach((c, ci) => {
-      const em = EM[(c.sort || ci + 1) - 1] || '🍽';
-      const its = S.menu.filter(m => m.category_id === c.id); if (!its.length) return;
-      h += `<h2>${em} ${esc(c.name)}</h2><div class="grid">${its.map(i => {
-        const q = S.cart[i.id] || 0;
-        return `<div class="it" data-item-id="${i.id}">
-          <div class="tile">${i.image_url ? `<img src="${esc(i.image_url)}" alt="">` : em}</div>
-          <div class="bd">
-            <div class="it-name">${esc(i.name)}</div>
-            <div class="it-th">${esc(i.name_th)}</div>
-            <div class="it-foot">
-              <div class="pr">${money(i.price)}</div>
-              ${billing ? '' : (q
-                ? `<div class="qty"><button onclick="chg(${i.id},-1,this)">−</button><b>${q}</b><button onclick="chg(${i.id},1,this)">+</button></div>`
-                : `<button class="btn sm w" onclick="chg(${i.id},1,this)">+ Add</button>`)}
-            </div>
-          </div>
-        </div>`;
-      }).join('')}</div>`;
-    });
-    if (cnt && !billing) h += `<div class="bar"><button class="btn" onclick="sheet(true)"><span>🛒 View cart · ${cnt}</span><span>${money(ctot)}</span></button></div>`;
-  } else {
-    if (billing) h += `<div class="card" style="text-align:center">${lottieBox(LOTTIE.bill, 96, '🧾')}<b>Bill requested</b><div class="mu" style="margin-top:4px">Please wait a moment for a staff member.</div></div>`;
-    if (!d.orders.length) h += `<div class="card" style="text-align:center;padding:24px">${lottieBox(LOTTIE.cooking, 96, '🍳')}<p class="mu">No orders yet. Pick something delicious from the menu!</p></div>`;
-    let sum = 0;
-    d.orders.forEach(o => {
-      const isServing = o.status === 'serving';
-      const animUrl = isServing ? LOTTIE.serving : LOTTIE.cooking;
-      h += `<div class="card">
-        <div class="order-head">
-          <b>Order #${o.id}</b>
-          <div class="order-status-pill">
-            <div class="order-lottie-mini ${isServing ? 'serving' : ''}">${lottieMini(animUrl, 30, isServing ? '🍽️' : '🍳')}</div>
-            <span class="badge ${isServing ? 'r' : ''}" style="background:transparent;padding:0">${LBL[o.status]}</span>
-          </div>
-        </div>
-        ${(o.items || []).map(x => { sum += x.price * x.qty; return `<div class="row"><span><b class="pr">${x.qty}x</b> ${esc(x.name)}</span><span>${money(x.price * x.qty)}</span></div>`; }).join('')}
-      </div>`;
-    });
-    if (d.orders.length) h += `<div class="card row"><b>Grand Total</b><span class="tot">${money(sum)}</span></div>`;
-    if (d.orders.length && !billing) h += `<button class="btn w" onclick="bill()">🧾 Call for the bill</button>`;
-  }
-  h += '</div>';
-
-  if (S.sheet) {
-    const ent = Object.entries(S.cart).map(([id, q]) => [S.menu.find(m => m.id == id), q]);
-    h += `<div class="sheet" onclick="if(event.target===this)sheet(false)"><div>
-      <div class="row" style="margin-bottom:8px"><h1 style="margin:0">Your cart</h1><button class="btn g sm" onclick="sheet(false)">✕ Close</button></div>
-      ${ent.map(([i, q]) => `<div class="row" style="padding:10px 0;border-bottom:1px solid var(--ln)">
-        <div style="flex:1;min-width:0;padding-right:8px"><b>${esc(i.name)}</b><br><span class="mu">${money(i.price)}</span></div>
-        <div class="qty" style="width:105px"><button onclick="chg(${i.id},-1,this)">−</button><b>${q}</b><button onclick="chg(${i.id},1,this)">+</button></div>
-      </div>`).join('')}
-      <div class="row" style="margin-top:12px"><b>Total</b><span class="tot">${money(ctot)}</span></div>
-      ${S.err ? `<div class="err">${esc(S.err)}</div>` : ''}
-      <button class="btn w" style="margin-top:12px;padding:13px" onclick="place()">Place order 🚀</button>
-    </div></div>`;
-  }
-  view(h);
-  if (S.tab === 'menu') centerActiveChip(true);
-}
-
-function go(t) { getAudioCtx(); S.tab = t; render(); }
-function setCat(c) { getAudioCtx(); S.cat = c; render(); centerActiveChip(true); }
-function sheet(v) { getAudioCtx(); S.sheet = v; S.err = ''; render(); }
-
-function chg(id, n, btnEl) {
-  getAudioCtx();
-  const item = S.menu.find(m => m.id == id);
-  const cat = S.cats.find(c => c.id == item?.category_id);
-  const em = EM[((cat?.sort || 1) - 1)] || '🍽️';
-  const cardTile = btnEl?.closest('.it')?.querySelector('.tile') || btnEl;
-
-  S.cart[id] = (S.cart[id] || 0) + n;
-  if (S.cart[id] <= 0) {
-    delete S.cart[id];
-  } else if (n > 0 && item) {
-    flyToMyOrders(cardTile, item, em);
-    showItemToast({
-      name: item.name,
-      price: item.price,
-      img: item.image_url,
-      emoji: em,
-      sub: `Added to your order (${S.cart[id]}x)`
-    });
-  }
-  if (!Object.keys(S.cart).length) S.sheet = false;
-  render();
-}
-
-async function place() {
-  getAudioCtx();
-  const entries = Object.entries(S.cart).map(([id, qty]) => {
-    const m = S.menu.find(x => x.id == id);
-    return { id: +id, qty, name: m.name, price: m.price };
-  });
-  if (!entries.length) return;
-  const total = entries.reduce((a, b) => a + b.price * b.qty, 0);
-
-  const ok = await showConfirmModal({
-    title: 'Place this order?',
-    text: `Table ${S.table} · ${entries.length} item${entries.length > 1 ? 's' : ''}`,
-    lottieUrl: LOTTIE.question, fallbackEmoji: '🛎️',
-    items: entries, total, okText: 'Place order'
-  });
-  if (!ok) return;
-
-  try {
-    const items = entries.map(e => ({ id: e.id, qty: e.qty }));
-    const { error } = await withTimeout(sb.rpc('place_order', { p_session: S.tok, p_items: items }), 8000, 'Order timed out');
-    if (error) throw error;
-  } catch (e) {
-    S.err = 'Could not place the order. Please try again or ask a staff member.';
-    showItemToast({ name: 'Order failed', sub: 'Please try again.', emoji: '⚠️', error: true });
-    return render();
-  }
-  S.cart = {}; S.sheet = false; S.tab = 'orders'; S.err = ''; last = '';
-  render();
-  await showConfirmModal({
-    title: 'Order sent!', text: 'The kitchen has received your order.',
-    lottieUrl: LOTTIE.cooking, fallbackEmoji: '🍳', okText: 'OK', showCancel: false
-  });
-  poll();
-}
-
-async function bill() {
-  getAudioCtx();
-  const ok = await showConfirmModal({
-    title: 'Call for the bill?',
-    text: 'A staff member will come to your table. You won’t be able to order more after this.',
-    lottieUrl: LOTTIE.bill, fallbackEmoji: '🧾', okText: 'Call bill'
-  });
-  if (!ok) return;
-  try {
-    const { error } = await withTimeout(sb.rpc('request_bill', { p_session: S.tok }), 8000, 'Request timed out');
-    if (error) throw error;
-  } catch (e) {
-    showItemToast({ name: 'Could not call the bill', sub: 'Please try again.', emoji: '⚠️', error: true });
-    return;
-  }
-  last = ''; poll();
-  showItemToast({ name: 'Bill requested', sub: 'Please wait for a staff member.', emoji: '🧾' });
-}
-
-init();
-</script></body></html>
+function checkCustom
