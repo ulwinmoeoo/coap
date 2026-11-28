@@ -1,0 +1,265 @@
+/* ---------- auth ---------- */
+async function boot() {
+  if (!sb) return;
+  try {
+    const { data: { session }, error: sErr } = await withTimeout(sb.auth.getSession(), 6000, 'Auth session timed out');
+    if (sErr) return showFatalError(sErr.message);
+    if (!session) return loginView();
+    const { data: me, error: mErr } = await withTimeout(
+      sb.from('staff').select('*').eq('user_id', session.user.id).maybeSingle(), 6000, 'Loading staff profile timed out');
+    if (mErr) return showFatalError(mErr.message);
+    if (!me) return view(`<div class="center">${langBarHtml()}<h1>${esc(t('noAccess'))}</h1><p class="mu">${esc(t('noAccessSub'))}</p><button class="btn g" onclick="logout()">${esc(t('signOut'))}</button></div>`);
+    ME = me;
+    if (me.role === 'admin') {
+      const { data: a } = await withTimeout(sb.auth.mfa.getAuthenticatorAssuranceLevel(), 6000, '2FA check timed out');
+      if (a && a.currentLevel !== 'aal2') return mfaView();
+    }
+    start();
+  } catch (err) {
+    if (!ME) loginView('Connection slow or failed: ' + (err?.message || 'Timeout'));
+    else showFatalError(err?.message || String(err));
+  }
+}
+function loginView(err) {
+  view(`<div class="center"><div style="font-size:40px;margin-bottom:8px">🔐</div>${langBarHtml()}<h1>${esc(t('loginTitle'))}</h1>
+  <input id="em" class="in" type="email" placeholder="${esc(t('email'))}" autocomplete="username">
+  <input id="pw" class="in" type="password" placeholder="${esc(t('password'))}" autocomplete="current-password">
+  ${err ? `<div class="err">${esc(err)}</div>` : ''}<button class="btn w" style="margin-top:8px" onclick="login()">${esc(t('signIn'))}</button></div>`);
+}
+async function login() {
+  getAudioCtx();
+  try {
+    const { error } = await withTimeout(sb.auth.signInWithPassword({ email: $('#em').value.trim(), password: $('#pw').value }), 8000, 'Sign in timed out');
+    if (error) return loginView(t('wrongCreds'));
+  } catch (e) { return loginView(e.message); }
+  boot();
+}
+async function logout() { if (sb) await sb.auth.signOut().catch(() => {}); location.reload(); }
+
+async function mfaView(err) {
+  const { data: f } = await sb.auth.mfa.listFactors();
+  const v = (f.totp || [])[0];
+  const codeBox = `<input id="code" class="in" inputmode="numeric" maxlength="6" placeholder="123456">${err ? `<div class="err">${esc(err)}</div>` : ''}`;
+  if (v) {
+    ST.fid = v.id;
+    return view(`<div class="center">${langBarHtml()}<h1>${esc(t('mfaCodeTitle'))}</h1><p class="mu">${esc(t('mfaCodeSub'))}</p>${codeBox}
+    <button class="btn w" onclick="mfaVerify()">${esc(t('verifyBtn'))}</button><p><button class="btn g sm" onclick="logout()">${esc(t('signOut'))}</button></p></div>`);
+  }
+  for (const x of (f.all || [])) if (x.factor_type === 'totp' && x.status !== 'verified') await sb.auth.mfa.unenroll({ factorId: x.id });
+  const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Admin ' + Date.now() });
+  if (error) return view(`<div class="center">${langBarHtml()}<h1>2FA setup failed</h1><p class="err">${esc(error.message)}</p></div>`);
+  ST.fid = data.id;
+  view(`<div class="center">${langBarHtml()}<h1>${esc(t('mfaSetupTitle'))}</h1><p class="mu">${esc(t('mfaSetupSub'))}</p>
+  <img src="${data.totp.qr_code}" alt="QR"><p class="mu" style="word-break:break-all">Secret: ${esc(data.totp.secret)}</p>${codeBox}
+  <button class="btn w" onclick="mfaVerify()">${esc(t('confirmBtn'))}</button></div>`);
+}
+async function mfaVerify() {
+  const ch = await sb.auth.mfa.challenge({ factorId: ST.fid });
+  if (ch.error) return mfaView(ch.error.message);
+  const r = await sb.auth.mfa.verify({ factorId: ST.fid, challengeId: ch.data.id, code: $('#code').value.trim() });
+  if (r.error) return mfaView(t('mfaInvalid'));
+  boot();
+}
+
+/* ---------- data ---------- */
+async function start() {
+  if (ST.started) return; ST.started = true;
+  const [b, c] = await Promise.all([sb.from('branches').select('*').order('id'), sb.from('categories').select('*').order('sort')]);
+  ST.brs = b.data || []; ST.cats = c.data || [];
+  await refresh();
+  sb.channel('live').on('postgres_changes', { event: '*', schema: 'public' }, () => refresh()).subscribe();
+  setInterval(refresh, 3500);
+}
+function dashRange() {
+  const n = new Date(), day0 = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  const back = { today: 0, '7': 6, '30': 29 }[ST.range] || 0;
+  const from = new Date(day0); from.setDate(from.getDate() - back);
+  const to = new Date(day0); to.setDate(to.getDate() + 1);
+  return [from.toISOString(), to.toISOString()];
+}
+async function loadDash() {
+  const [from, to] = dashRange();
+  const { data, error } = await withTimeout(sb.rpc('dashboard', { p_from: from, p_to: to, p_branch: ST.br || null }), 8000);
+  ST.dashErr = error ? error.message : '';
+  ST.dash = error ? null : data;
+}
+async function loadMenu() {
+  const { data } = await sb.from('menu_items').select('*').order('id');
+  ST.menu = data || [];
+}
+async function refresh() {
+  try {
+    if (ME.role === 'kitchen') {
+      const since = new Date(Date.now() - 12 * 3600e3).toISOString();
+      const { data } = await withTimeout(
+        sb.from('orders').select('id,table_label,status,created_at,order_items(name,qty,returned_qty)')
+          .eq('branch_id', ME.branch_id).gte('created_at', since).order('created_at'), 6000);
+      ST.orders = data || [];
+    } else {
+      const { data } = await withTimeout(
+        sb.from('sessions')
+          .select('id,status,opened_at,tables(label,branch_id,branches(name)),orders(id,status,created_at,order_items(id,name,price,qty,returned_qty))')
+          .neq('status', 'closed').order('opened_at'), 6000);
+      ST.sess = data || [];
+      if (ST.tab === 'dash') await loadDash();
+      if (ST.tab === 'menu' && !document.activeElement?.closest('.ar,#addf')) await loadMenu();
+    }
+    notifyStaffChanges();
+    if (!document.activeElement?.closest('.in,.ar,.lang-select')) render();
+  } catch (e) {}
+}
+
+/* ---------- layout ---------- */
+function head() {
+  const granted = ('Notification' in window) && Notification.permission === 'granted';
+  const who = ME.role === 'admin' ? t('admin') : t('kitchen') + ' · ' + ((ST.brs.find(x => x.id === ME.branch_id) || {}).name || '');
+  return `<div class="top"><b>🍽 ${esc(who)}</b>
+  <button class="btn ${granted ? 'g' : ''} sm" onclick="enableNotiAndSound()">${esc(granted ? t('testNoti') : t('enablePush'))}</button>
+  <button class="btn g sm" onclick="logout()">${esc(t('signOut'))}</button></div>
+  <div class="noprint" style="padding:8px 12px 0;max-width:900px;margin:auto">${langBarHtml()}</div>`;
+}
+function render() { view(head() + (ME.role === 'kitchen' ? kitchen() : admin())); }
+
+/* ---------- kitchen ---------- */
+function kitchen() {
+  const recent = Date.now() - 30 * 60e3, B = btnLbl();
+  const col = (st, label, anim) => {
+    const l2 = ST.orders.filter(o => o.status === st && (st !== 'serving' || new Date(o.created_at) > recent));
+    return `<div><h2 style="gap:8px">${anim ? `<dotlottie-player src="${anim}" background="transparent" speed="1" style="width:32px;height:32px;margin:0" loop autoplay></dotlottie-player>` : ''}<span>${esc(label)} (${l2.length})</span></h2>${l2.map(o => `<div class="card"><div class="row"><b style="font-size:17px">${esc(t('table'))} ${esc(o.table_label)}</b><span class="mu">#${o.id} · ${hm(o.created_at)}</span></div>
+    ${o.order_items.filter(x => x.qty - (x.returned_qty || 0) > 0).map(x => `<div class="row"><span><b class="pr">${x.qty - (x.returned_qty || 0)}x</b> ${esc(x.name)}</span></div>`).join('')}
+    ${NEXT[st] ? `<button class="btn sm w ${st === 'cooking' ? 'ok' : ''}" style="margin-top:8px" onclick="adv(${o.id},'${NEXT[st]}')">${esc(B[st])}</button>` : ''}</div>`).join('') || `<div class="card"><p class="mu" style="margin:0">${esc(t('nothingHere'))}</p></div>`}</div>`;
+  };
+  return `<div class="wrap"><div class="cols">${col('new', t('newCol'), '')}${col('cooking', t('cookingCol'), LOTTIE.cooking)}${col('serving', t('servingCol'), LOTTIE.serving)}</div></div>`;
+}
+async function adv(id, st) {
+  getAudioCtx();
+  const { error } = await sb.from('orders').update({ status: st }).eq('id', id);
+  if (error) return showToast('Failed', error.message, true);
+  seenOrderStatus[id] = st;
+  showToast('✓', `#${id} → ${st}`);
+  refresh();
+}
+
+/* ---------- admin ---------- */
+const remaining = i => i.qty - (i.returned_qty || 0);
+const sessTotal = s => (s.orders || []).reduce((a, o) => a + o.order_items.reduce((x, i) => x + i.price * remaining(i), 0), 0);
+
+function branchChips() {
+  return `<div class="chips"><button class="chip ${ST.br === 0 ? 'on' : ''}" onclick="setBr(0)">${esc(t('allBranches'))}</button>${ST.brs.map(b => `<button class="chip ${ST.br === b.id ? 'on' : ''}" onclick="setBr(${b.id})">${esc(b.name)}</button>`).join('')}</div>`;
+}
+function dashView() {
+  const rng = [['today', 'rToday'], ['7', 'r7'], ['30', 'r30']];
+  let h = branchChips() + `<div class="chips">${rng.map(([k, l]) => `<button class="chip ${ST.range === k ? 'on' : ''}" onclick="setRange('${k}')">${esc(t(l))}</button>`).join('')}</div>`;
+  if (ST.dashErr) return h + `<div class="card"><p class="err">${esc(t('dashError'))}</p><p class="mu" style="word-break:break-word">${esc(ST.dashErr)}</p></div>`;
+  const d = ST.dash;
+  if (!d) return h + `<div class="card"><p class="mu" style="margin:0">…</p></div>`;
+  const kpi = (l, v, s) => `<div class="card"><div class="mu">${esc(l)}</div><div class="kpi-val">${v}</div>${s ? `<div class="kpi-sub">${esc(s)}</div>` : ''}</div>`;
+  h += `<div class="dash-grid">${kpi(t('grossSale'), money(d.gross), t('grossSaleSub') + ': ' + money(d.open_gross))}${kpi(t('returnTitle'), money(d.returned), t('returnSub'))}${kpi(t('netSale'), money(d.net))}${kpi(t('ordersLabel'), d.orders || 0)}</div>`;
+  const hrs = d.by_hour || [], mx = Math.max(1, ...hrs.map(x => +x.amount));
+  h += `<div class="card"><b>${esc(t('saleByTime'))}</b>${hrs.length ? hrs.map(x => `<div class="bar-row"><span class="bar-lbl">${String(x.hour).padStart(2, '0')}:00</span><div class="bar-track"><div class="bar-fill" style="width:${(+x.amount / mx * 100).toFixed(1)}%"></div></div><span class="bar-amt">${money(x.amount)}</span></div>`).join('') : `<p class="mu">${esc(t('noSalesData'))}</p>`}</div>`;
+  const pop = d.popular || [], pm = Math.max(1, ...pop.map(x => +x.qty));
+  h += `<div class="card"><b>${esc(t('popularItem'))}</b>${pop.length ? pop.map(x => `<div class="bar-row"><span class="bar-lbl" style="min-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.name)}</span><div class="bar-track"><div class="bar-fill" style="width:${(+x.qty / pm * 100).toFixed(1)}%"></div></div><span class="bar-amt">${x.qty} ${esc(t('sold'))}</span></div>`).join('') : `<p class="mu">${esc(t('noSalesData'))}</p>`}</div>`;
+  return h;
+}
+function liveView() {
+  const B = btnLbl();
+  let h = branchChips();
+  const l = ST.sess.filter(s => ST.br === 0 || s.tables.branch_id === ST.br);
+  if (!l.length) h += `<div class="card"><p class="mu" style="margin:0">${esc(t('noOpenTables'))}</p></div>`;
+  l.forEach(s => {
+    const os = (s.orders || []).sort((a, b) => a.id - b.id);
+    h += `<div class="card"><div class="row"><b>${esc(s.tables.branches.name)} · ${esc(t('table'))} ${esc(s.tables.label)}</b>${s.status === 'bill_requested' ? `<span class="badge b">${esc(t('billReq'))}</span>` : `<span class="badge">${esc(t('open'))}</span>`}</div>
+    ${os.map(o => `<div style="border-bottom:1px solid var(--ln);padding:8px 0"><div class="row"><span><b>#${o.id}</b> <span class="badge ${o.status === 'serving' ? 'r' : ''}">${esc(o.status)}</span></span>${NEXT[o.status] ? `<button class="btn g sm" onclick="adv(${o.id},'${NEXT[o.status]}')">${esc(B[o.status])}</button>` : ''}</div>
+      ${o.order_items.map(i => `<div class="row"><span class="mu"><b>${remaining(i)}x</b> ${esc(i.name)}${i.returned_qty ? ` <span class="badge b">${i.returned_qty} ${esc(t('returnedTag'))}</span>` : ''}</span>${remaining(i) > 0 ? `<button class="btn g sm" onclick="returnItem(${i.id})">↩ ${esc(t('returnBtn'))}</button>` : ''}</div>`).join('')}</div>`).join('') || `<p class="mu">${esc(t('noOrdersYet'))}</p>`}
+    <div class="row" style="margin-top:6px"><b>${esc(t('total'))}</b><span class="tot">${money(sessTotal(s))}</span></div>
+    <button class="btn ${s.status === 'bill_requested' ? 'ok' : 'g'} w" style="margin-top:6px" onclick="done('${s.id}')">${esc(t('paidDone'))}</button></div>`;
+  });
+  return h;
+}
+function qrView() {
+  const base = new URL('./', location.href).href;
+  return `<p class="mu noprint">${esc(t('qrHint'))}</p><button class="btn noprint" onclick="window.print()">${esc(t('printQr'))}</button><div class="grid" style="margin-top:10px">${(ST.tables || []).map(tb => {
+    const q = qrcode(0, 'M'); q.addData(base + '?t=' + tb.token); q.make();
+    return `<div class="card" style="text-align:center"><img src="${q.createDataURL(6, 2)}" alt="QR" style="width:100%;max-width:200px;image-rendering:pixelated"><br><b>${esc(tb.branches.name)} · ${esc(t('table'))} ${esc(tb.label)}</b></div>`;
+  }).join('')}</div>`;
+}
+function menuView() {
+  let h = `<div class="card" id="addf"><b>${esc(t('addItemTitle'))}</b>
+  <select id="ac" class="in">${ST.cats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
+  <input id="an" class="in" placeholder="${esc(t('itemName'))}"><input id="at" class="in" placeholder="${esc(t('thaiName'))}"><input id="ap" class="in" type="number" placeholder="${esc(t('pricePlaceholder'))}">
+  <input id="ai" class="in" placeholder="${esc(t('photoUrl'))}"><button class="btn w" style="margin-top:6px" onclick="addItem()">${esc(t('addBtn'))}</button></div>`;
+  ST.cats.forEach(c => {
+    const l = ST.menu.filter(m => m.category_id === c.id); if (!l.length) return;
+    h += `<h2>${esc(c.name)}</h2><div class="card" style="padding:4px 12px">${l.map(i => `<div class="ar">
+    <div style="flex:1;min-width:0"><b>${esc(i.name)}</b><br><span class="mu">${esc(i.name_th)}</span></div>
+    <input type="number" value="${i.price}" onchange="upd(${i.id},{price:+this.value})">
+    <label><input type="checkbox" ${i.active ? 'checked' : ''} onchange="upd(${i.id},{active:this.checked})"> ${esc(t('on'))}</label>
+    <button class="btn g sm" onclick="delItem(${i.id})">✕</button></div>`).join('')}</div>`;
+  });
+  return h;
+}
+function admin() {
+  const tabs = [['dash', 'dashTab'], ['live', 'liveTables'], ['menu', 'menuTab'], ['qr', 'qrTab']];
+  const body = ST.tab === 'live' ? liveView() : ST.tab === 'menu' ? menuView() : ST.tab === 'qr' ? qrView() : dashView();
+  return `<div class="wrap"><div class="chips noprint">${tabs.map(([k, l]) => `<button class="chip ${ST.tab === k ? 'on' : ''}" onclick="tab('${k}')">${esc(t(l))}</button>`).join('')}</div>${body}</div>`;
+}
+
+/* ---------- admin actions ---------- */
+async function tab(k) {
+  ST.tab = k;
+  try {
+    if (k === 'dash') await loadDash();
+    if (k === 'menu') await loadMenu();
+    if (k === 'qr') {
+      const { data } = await sb.from('tables').select('id,label,token,branches(name)').order('id');
+      ST.tables = data || [];
+    }
+  } catch (e) {}
+  render();
+}
+async function setBr(b) { ST.br = b; if (ST.tab === 'dash') { try { await loadDash(); } catch (e) {} } render(); }
+async function setRange(r) { ST.range = r; try { await loadDash(); } catch (e) {} render(); }
+
+async function returnItem(id) {
+  const item = ST.sess.flatMap(s => s.orders || []).flatMap(o => o.order_items).find(i => i.id === id);
+  if (!item || remaining(item) < 1) return;
+  const res = await showReturnModal({ name: item.name, max: remaining(item) });
+  if (!res) return;
+  const { error } = await sb.rpc('return_item', { p_item_id: id, p_qty: res.qty, p_reason: res.reason });
+  if (error) return showToast('Failed', error.message, true);
+  showToast('✓', `${item.name} ×${res.qty}`);
+  refresh();
+}
+async function done(id) {
+  getAudioCtx();
+  const ok = await showConfirm({ title: t('closeSessionTitle'), text: t('closeSessionText'), lottieUrl: LOTTIE.bill, fallbackEmoji: '🧾', okText: t('paidDoneBtn') });
+  if (!ok) return;
+  const { error } = await sb.rpc('close_session', { p_session_id: id });
+  if (error) return showToast('Failed', error.message, true);
+  seenBillSessions.delete(id);
+  showToast('✓', t('paidDoneBtn'));
+  refresh();
+}
+async function upd(id, patch) {
+  const { error } = await sb.from('menu_items').update(patch).eq('id', id);
+  if (error) showToast('Update failed', error.message, true); else showToast('✓', t('menuTab'));
+  await loadMenu(); render();
+}
+async function delItem(id) {
+  const ok = await showConfirm({ title: t('delItemTitle'), text: t('delItemText'), fallbackEmoji: '🗑️', danger: true, okText: t('deleteBtn') });
+  if (!ok) return;
+  const { error } = await sb.from('menu_items').delete().eq('id', id);
+  if (error) showToast('Delete failed', error.message, true); else showToast('✓', t('deleteBtn'));
+  await loadMenu(); render();
+}
+async function addItem() {
+  const n = $('#an').value.trim(), p = +$('#ap').value;
+  if (!n || !p) return showToast('!', t('itemName') + ' + ' + t('pricePlaceholder'), true);
+  const { error } = await sb.from('menu_items').insert({
+    category_id: +$('#ac').value, name: n, name_th: $('#at').value.trim() || null, price: p, image_url: $('#ai').value.trim() || null });
+  if (error) return showToast('Add failed', error.message, true);
+  showToast('✓', n);
+  await loadMenu(); render();
+}
+
+boot();
