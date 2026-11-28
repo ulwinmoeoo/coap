@@ -92,7 +92,7 @@ async function refresh() {
     if (ME.role === 'kitchen') {
       const since = new Date(Date.now() - 12 * 3600e3).toISOString();
       let { data, error } = await withTimeout(
-        sb.from('orders').select('id,table_label,status,note,created_at,order_items(name,qty,returned_qty)')
+        sb.from('orders').select('id,table_label,status,created_at,order_items(name,qty,returned_qty,note)')
           .eq('branch_id', ME.branch_id).gte('created_at', since).order('created_at'), 6000);
       if (error) {
         ({ data } = await withTimeout(
@@ -103,7 +103,7 @@ async function refresh() {
     } else {
       let { data, error } = await withTimeout(
         sb.from('sessions')
-          .select('id,status,opened_at,tables(label,branch_id,branches(name)),orders(id,status,note,created_at,order_items(id,name,price,qty,returned_qty))')
+          .select('id,status,opened_at,tables(label,branch_id,branches(name)),orders(id,status,created_at,order_items(id,name,price,qty,returned_qty,note))')
           .neq('status', 'closed').order('opened_at'), 6000);
       if (error) {
         ({ data } = await withTimeout(
@@ -131,19 +131,13 @@ function head() {
 }
 function render() { view(head() + (ME.role === 'kitchen' ? kitchen() : admin())); }
 
-function noteBadgeHtml(note) {
-  if (!note) return '';
-  return `<div style="margin-top:6px;padding:7px 10px;border-radius:8px;background:var(--tile);color:var(--tx);font-size:13px"><b>📝 ${esc(t('noteLabel'))}:</b> ${esc(note)}</div>`;
-}
-
 /* ---------- kitchen ---------- */
 function kitchen() {
   const recent = Date.now() - 30 * 60e3, B = btnLbl();
   const col = (st, label, anim) => {
     const l2 = ST.orders.filter(o => o.status === st && (st !== 'serving' || new Date(o.created_at) > recent));
     return `<div><h2 style="gap:8px">${anim ? `<dotlottie-player src="${anim}" background="transparent" speed="1" style="width:32px;height:32px;margin:0" loop autoplay></dotlottie-player>` : ''}<span>${esc(label)} (${l2.length})</span></h2>${l2.map(o => `<div class="card"><div class="row"><b style="font-size:17px">${esc(t('table'))} ${esc(o.table_label)}</b><span class="mu">#${o.id} · ${hm(o.created_at)}</span></div>
-    ${o.order_items.filter(x => x.qty - (x.returned_qty || 0) > 0).map(x => `<div class="row"><span><b class="pr">${x.qty - (x.returned_qty || 0)}x</b> ${esc(x.name)}</span></div>`).join('')}
-    ${noteBadgeHtml(o.note)}
+    ${o.order_items.filter(x => x.qty - (x.returned_qty || 0) > 0).map(x => `<div class="row" style="align-items:flex-start"><div><span><b class="pr">${x.qty - (x.returned_qty || 0)}x</b> ${esc(x.name)}</span>${x.note ? `<div class="mu" style="font-size:12px;margin-top:2px">📝 ${esc(x.note)}</div>` : ''}</div></div>`).join('')}
     ${NEXT[st] ? `<button class="btn sm w ${st === 'cooking' ? 'ok' : ''}" style="margin-top:8px" onclick="adv(${o.id},'${NEXT[st]}')">${esc(B[st])}</button>` : ''}</div>`).join('') || `<div class="card"><p class="mu" style="margin:0">${esc(t('nothingHere'))}</p></div>`}</div>`;
   };
   return `<div class="wrap"><div class="cols">${col('new', t('newCol'), '')}${col('cooking', t('cookingCol'), LOTTIE.cooking)}${col('serving', t('servingCol'), LOTTIE.serving)}</div></div>`;
@@ -187,8 +181,7 @@ function liveView() {
     const os = (s.orders || []).sort((a, b) => a.id - b.id);
     h += `<div class="card"><div class="row"><b>${esc(s.tables.branches.name)} · ${esc(t('table'))} ${esc(s.tables.label)}</b>${s.status === 'bill_requested' ? `<span class="badge b">${esc(t('billReq'))}</span>` : `<span class="badge">${esc(t('open'))}</span>`}</div>
     ${os.map(o => `<div style="border-bottom:1px solid var(--ln);padding:8px 0"><div class="row"><span><b>#${o.id}</b> <span class="badge ${o.status === 'serving' ? 'r' : ''}">${esc(o.status)}</span></span>${NEXT[o.status] ? `<button class="btn g sm" onclick="adv(${o.id},'${NEXT[o.status]}')">${esc(B[o.status])}</button>` : ''}</div>
-      ${o.order_items.map(i => `<div class="row"><span class="mu"><b>${remaining(i)}x</b> ${esc(i.name)}${i.returned_qty ? ` <span class="badge b">${i.returned_qty} ${esc(t('returnedTag'))}</span>` : ''}</span>${remaining(i) > 0 ? `<button class="btn g sm" onclick="returnItem(${i.id})">↩ ${esc(t('returnBtn'))}</button>` : ''}</div>`).join('')}
-      ${noteBadgeHtml(o.note)}</div>`).join('') || `<p class="mu">${esc(t('noOrdersYet'))}</p>`}
+      ${o.order_items.map(i => `<div class="row" style="align-items:flex-start"><span class="mu"><b>${remaining(i)}x</b> ${esc(i.name)}${i.returned_qty ? ` <span class="badge b">${i.returned_qty} ${esc(t('returnedTag'))}</span>` : ''}${i.note ? `<div style="font-size:12px;margin-top:2px">📝 ${esc(i.note)}</div>` : ''}</span>${remaining(i) > 0 ? `<button class="btn g sm" onclick="returnItem(${i.id})">↩ ${esc(t('returnBtn'))}</button>` : ''}</div>`).join('')}</div>`).join('') || `<p class="mu">${esc(t('noOrdersYet'))}</p>`}
     <div class="row" style="margin-top:6px"><b>${esc(t('total'))}</b><span class="tot">${money(sessTotal(s))}</span></div>
     <button class="btn ${s.status === 'bill_requested' ? 'ok' : 'g'} w" style="margin-top:6px" onclick="done('${s.id}')">${esc(t('paidDone'))}</button></div>`;
   });
