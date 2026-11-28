@@ -38,6 +38,7 @@ const LANGS = [
 
 const I18N = {
   en: {
+    table: 'Table',
     loginTitle: 'Staff login',
     email: 'Email',
     password: 'Password',
@@ -84,6 +85,7 @@ const I18N = {
     deleteBtn: 'Delete'
   },
   th: {
+    table: 'โต๊ะ',
     loginTitle: 'เข้าสู่ระบบพนักงาน',
     email: 'อีเมล',
     password: 'รหัสผ่าน',
@@ -130,6 +132,7 @@ const I18N = {
     deleteBtn: 'ลบ'
   },
   my: {
+    table: 'စားပွဲ',
     loginTitle: 'ဝန်ထမ်း Login',
     email: 'Email',
     password: 'Password',
@@ -176,6 +179,7 @@ const I18N = {
     deleteBtn: 'ဖျက်မည်'
   },
   ru: {
+    table: 'Стол',
     loginTitle: 'Вход для персонала',
     email: 'Email',
     password: 'Пароль',
@@ -524,4 +528,175 @@ async function mfaView(err) {
   }
   for (const x of (f.all || [])) if (x.factor_type === 'totp' && x.status !== 'verified') await sb.auth.mfa.unenroll({ factorId: x.id });
   const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Admin ' + Date.now() });
-  if (error) return view(`<div class="center"><h1>2FA setup failed</h1><p class="err">${esc(error.message)}</p>
+  if (error) return view(`<div class="center">${langBarHtml()}<h1>2FA setup failed</h1><p class="err">${esc(error.message)}</p></div>`);
+  ST.fid = data.id;
+  view(`<div class="center">${langBarHtml()}<h1>Set up 2FA</h1><p class="mu">Scan with Google Authenticator or Authy, then enter the code.</p>
+  <img src="${data.totp.qr_code}" alt="QR"><p class="mu" style="word-break:break-all">Secret: ${esc(data.totp.secret)}</p>
+  <input id="code" class="in" inputmode="numeric" maxlength="6" placeholder="123456">${err ? `<div class="err">${esc(err)}</div>` : ''}
+  <button class="btn w" onclick="mfaVerify()">Confirm</button></div>`);
+}
+async function mfaVerify() {
+  const ch = await sb.auth.mfa.challenge({ factorId: ST.fid });
+  if (ch.error) return mfaView(ch.error.message);
+  const r = await sb.auth.mfa.verify({ factorId: ST.fid, challengeId: ch.data.id, code: $('#code').value.trim() });
+  if (r.error) return mfaView('Invalid code. Try again.');
+  boot();
+}
+
+async function start() {
+  if (ST.started) return; ST.started = true;
+  const [b, c] = await Promise.all([sb.from('branches').select('*').order('id'), sb.from('categories').select('*').order('sort')]);
+  ST.brs = b.data || []; ST.cats = c.data || [];
+  await refresh();
+  sb.channel('live').on('postgres_changes', { event: '*', schema: 'public' }, () => refresh()).subscribe();
+  setInterval(refresh, 3500);
+}
+async function refresh() {
+  try {
+    if (ME.role === 'kitchen') {
+      const since = new Date(Date.now() - 12 * 3600e3).toISOString();
+      const { data } = await withTimeout(
+        sb.from('orders').select('id,table_label,status,created_at,order_items(name,qty)')
+          .eq('branch_id', ME.branch_id).gte('created_at', since).order('created_at'),
+        6000
+      );
+      ST.orders = data || [];
+    } else {
+      const { data } = await withTimeout(
+        sb.from('sessions')
+          .select('id,status,opened_at,tables(label,branch_id,branches(name)),orders(id,status,created_at,order_items(name,price,qty))')
+          .neq('status', 'closed').order('opened_at'),
+        6000
+      );
+      ST.sess = data || [];
+      if (ST.tab === 'menu' && !document.activeElement?.closest('.ar,#addf')) await loadMenu();
+    }
+    notifyStaffChanges();
+    if (!document.activeElement?.closest('.in,.ar')) render();
+  } catch (e) {}
+}
+async function loadMenu() {
+  const { data } = await sb.from('menu_items').select('*').order('id');
+  ST.menu = data || [];
+}
+function head() {
+  const granted = ('Notification' in window) && Notification.permission === 'granted';
+  const who = ME.role === 'admin' ? t('admin') : t('kitchen') + ' · ' + ((ST.brs.find(x => x.id === ME.branch_id) || {}).name || '');
+  return `<div class="top"><b>🍽 ${esc(who)}</b>
+  <button class="btn ${granted ? 'g' : ''} sm" onclick="enableNotiAndSound()">${esc(granted ? t('testNoti') : t('enablePush'))}</button>
+  <button class="btn g sm" onclick="logout()">${esc(t('signOut'))}</button></div>
+  <div class="noprint" style="padding:8px 12px 0;max-width:900px;margin:auto">${langBarHtml()}</div>`;
+}
+function render() { view(head() + (ME.role === 'kitchen' ? kitchen() : admin())); }
+
+function kitchen() {
+  const recent = Date.now() - 30 * 60e3;
+  const B = btnLbl();
+  const col = (st, label, anim) => {
+    const l2 = ST.orders.filter(o => o.status === st && (st !== 'serving' || new Date(o.created_at) > recent));
+    return `<div><h2 style="gap:8px">${anim ? `<dotlottie-player src="${anim}" background="transparent" speed="1" style="width:32px;height:32px;margin:0" loop autoplay></dotlottie-player>` : ''}<span>${esc(label)} (${l2.length})</span></h2>${l2.map(o => `<div class="card"><div class="row"><b style="font-size:17px">${esc(t('table'))} ${esc(o.table_label)}</b><span class="mu">#${o.id} · ${hm(o.created_at)}</span></div>
+    ${o.order_items.map(x => `<div class="row"><span><b class="pr">${x.qty}x</b> ${esc(x.name)}</span></div>`).join('')}
+    ${NEXT[st] ? `<button class="btn sm w ${st === 'cooking' ? 'ok' : ''}" style="margin-top:8px" onclick="adv(${o.id},'${NEXT[st]}')">${esc(B[st])}</button>` : ''}</div>`).join('') || `<div class="card"><p class="mu" style="margin:0">${esc(t('nothingHere'))}</p></div>`}</div>`;
+  };
+  return `<div class="wrap"><div class="cols">${col('new', t('newCol'), '')}${col('cooking', t('cookingCol'), LOTTIE.cooking)}${col('serving', t('servingCol'), LOTTIE.serving)}</div></div>`;
+}
+async function adv(id, st) {
+  getAudioCtx();
+  await sb.from('orders').update({ status: st }).eq('id', id);
+  seenOrderStatus[id] = st;
+  sendWebPush(st === 'serving' ? `🍽️ Order #${id} Serving` : `🍳 Order #${id} Cooking`, `Order #${id} → ${st}`, 'adv-' + id, 'order');
+  showToast('Updated', `Order #${id} → ${st}`);
+  refresh();
+}
+
+function admin() {
+  const B = btnLbl();
+  let h = `<div class="wrap"><div class="chips noprint"><button class="chip ${ST.tab == 'live' ? 'on' : ''}" onclick="tab('live')">${esc(t('liveTables'))}</button><button class="chip ${ST.tab == 'menu' ? 'on' : ''}" onclick="tab('menu')">${esc(t('menuTab'))}</button><button class="chip ${ST.tab == 'qr' ? 'on' : ''}" onclick="tab('qr')">${esc(t('qrTab'))}</button></div>`;
+  if (ST.tab === 'live') {
+    h += `<div class="chips"><button class="chip ${ST.br === 0 ? 'on' : ''}" onclick="setBr(0)">${esc(t('allBranches'))}</button>${ST.brs.map(b => `<button class="chip ${ST.br === b.id ? 'on' : ''}" onclick="setBr(${b.id})">${esc(b.name)}</button>`).join('')}</div>`;
+    const l = ST.sess.filter(s => ST.br === 0 || s.tables.branch_id === ST.br);
+    if (!l.length) h += `<div class="card"><p class="mu" style="margin:0">${esc(t('noOpenTables'))}</p></div>`;
+    l.forEach(s => {
+      const os = (s.orders || []).sort((a, b) => a.id - b.id);
+      const total = os.reduce((a, o) => a + o.order_items.reduce((x, i) => x + i.price * i.qty, 0), 0);
+      h += `<div class="card"><div class="row"><b>${esc(s.tables.branches.name)} · ${esc(t('table'))} ${esc(s.tables.label)}</b>${s.status === 'bill_requested' ? `<span class="badge b">${esc(t('billReq'))}</span>` : `<span class="badge">${esc(t('open'))}</span>`}</div>
+      ${os.map(o => `<div class="row" style="align-items:flex-start;border-bottom:1px solid var(--ln);padding:8px 0"><span><b>#${o.id}</b> <span class="badge ${o.status === 'serving' ? 'r' : ''}">${esc(o.status)}</span><br><span class="mu">${o.order_items.map(i => i.qty + 'x ' + esc(i.name)).join(', ')}</span></span>
+      ${NEXT[o.status] ? `<button class="btn g sm" onclick="adv(${o.id},'${NEXT[o.status]}')">${esc(B[o.status])}</button>` : ''}</div>`).join('') || `<p class="mu">${esc(t('noOrdersYet'))}</p>`}
+      <div class="row" style="margin-top:6px"><b>${esc(t('total'))}</b><span class="tot">${money(total)}</span></div>
+      <button class="btn ${s.status === 'bill_requested' ? 'ok' : 'g'} w" style="margin-top:6px" onclick="done('${s.id}')">${esc(t('paidDone'))}</button></div>`;
+    });
+  } else if (ST.tab === 'qr') {
+    const base = new URL('./', location.href).href;
+    h += `<p class="mu noprint">${esc(t('qrHint'))}</p><button class="btn noprint" onclick="window.print()">${esc(t('printQr'))}</button><div class="grid" style="margin-top:10px">${(ST.tables || []).map(tb => {
+      const q = qrcode(0, 'M'); q.addData(base + '?t=' + tb.token); q.make();
+      return `<div class="card" style="text-align:center"><img src="${q.createDataURL(6, 2)}" alt="QR" style="width:100%;max-width:200px;image-rendering:pixelated"><br><b>${esc(tb.branches.name)} · ${esc(t('table'))} ${esc(tb.label)}</b></div>`;
+    }).join('')}</div>`;
+  } else {
+    h += `<div class="card" id="addf"><b>${esc(t('addItemTitle'))}</b>
+    <select id="ac" class="in">${ST.cats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
+    <input id="an" class="in" placeholder="${esc(t('itemName'))}"><input id="at" class="in" placeholder="${esc(t('thaiName'))}"><input id="ap" class="in" type="number" placeholder="${esc(t('pricePlaceholder'))}">
+    <input id="ai" class="in" placeholder="${esc(t('photoUrl'))}"><button class="btn w" style="margin-top:6px" onclick="addItem()">${esc(t('addBtn'))}</button></div>`;
+    ST.cats.forEach(c => {
+      const l = ST.menu.filter(m => m.category_id === c.id); if (!l.length) return;
+      h += `<h2>${esc(c.name)}</h2><div class="card" style="padding:4px 12px">${l.map(i => `<div class="ar">
+      <div style="flex:1;min-width:0"><b>${esc(i.name)}</b><br><span class="mu">${esc(i.name_th)}</span></div>
+      <input type="number" value="${i.price}" onchange="upd(${i.id},{price:+this.value})">
+      <label><input type="checkbox" ${i.active ? 'checked' : ''} onchange="upd(${i.id},{active:this.checked})"> ${esc(t('on'))}</label>
+      <button class="btn g sm" onclick="delItem(${i.id})">✕</button></div>`).join('')}</div>`;
+    });
+  }
+  return h + '</div>';
+}
+
+async function tab(tb) {
+  ST.tab = tb;
+  if (tb === 'menu') await loadMenu();
+  if (tb === 'qr') {
+    const { data } = await sb.from('tables').select('id,label,token,branches(name)').order('id');
+    ST.tables = data || [];
+  }
+  render();
+}
+function setBr(b) { ST.br = b; render(); }
+
+async function done(id) {
+  getAudioCtx();
+  const ok = await showConfirm({
+    title: t('closeSessionTitle'), text: t('closeSessionText'),
+    lottieUrl: LOTTIE.bill, fallbackEmoji: '🧾', okText: t('paidDoneBtn')
+  });
+  if (!ok) return;
+  const { error } = await sb.rpc('close_session', { p_session_id: id });
+  if (error) return showToast('Failed', error.message, true);
+  seenBillSessions.delete(id);
+  showToast('✓', t('paidDoneBtn'));
+  refresh();
+}
+async function upd(id, patch) {
+  const { error } = await sb.from('menu_items').update(patch).eq('id', id);
+  if (error) showToast('Update failed', error.message, true); else showToast('✓', t('menuTab'));
+  await loadMenu(); render();
+}
+async function delItem(id) {
+  const ok = await showConfirm({
+    title: t('delItemTitle'), text: t('delItemText'),
+    fallbackEmoji: '🗑️', danger: true, okText: t('deleteBtn')
+  });
+  if (!ok) return;
+  const { error } = await sb.from('menu_items').delete().eq('id', id);
+  if (error) showToast('Delete failed', error.message, true); else showToast('✓', t('deleteBtn'));
+  await loadMenu(); render();
+}
+async function addItem() {
+  const n = $('#an').value.trim(), p = +$('#ap').value;
+  if (!n || !p) return showToast('!', t('itemName') + ' + ' + t('pricePlaceholder'), true);
+  const { error } = await sb.from('menu_items').insert({
+    category_id: +$('#ac').value, name: n, name_th: $('#at').value.trim() || null,
+    price: p, image_url: $('#ai').value.trim() || null
+  });
+  if (error) return showToast('Add failed', error.message, true);
+  showToast('✓', n);
+  await loadMenu(); render();
+}
+boot();
+</script></body></html>

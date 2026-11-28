@@ -508,4 +508,215 @@ let last = '';
 let prevOrderStatus = {};
 let initializedOrders = false;
 
-function checkCustom
+function checkCustomerOrderNotis(data) {
+  const orders = (data && data.orders) || [];
+  const L = lblStatus();
+  orders.forEach(o => {
+    const prev = prevOrderStatus[o.id];
+    if (initializedOrders && prev && prev !== o.status) {
+      if (o.status === 'cooking' || o.status === 'serving') {
+        const em = o.status === 'cooking' ? '🍳' : '🍽️';
+        sendWebPush(`${em} #${o.id} · ${L[o.status]}`, `${t('table')} ${S.table}`, 'ord-' + o.id);
+        showItemToast({ name: `#${o.id} · ${L[o.status]}`, sub: `${t('table')} ${S.table}`, emoji: em });
+      }
+    }
+    prevOrderStatus[o.id] = o.status;
+  });
+  initializedOrders = true;
+}
+
+async function poll() {
+  if (!sb || !S.tok) return;
+  try {
+    const { data } = await withTimeout(sb.rpc('my_session', { p_session: S.tok }), 5000, 'Poll timeout');
+    if (data && data.status === 'closed') { S.tok = null; return ended(); }
+    if (data) checkCustomerOrderNotis(data);
+    const j = JSON.stringify(data);
+    if (j !== last) { last = j; S.data = data; render(); }
+  } catch (e) {}
+}
+
+function centerActiveChip(smooth = true) {
+  const run = () => {
+    const bar = $('.chips');
+    const activeChip = $('.chips .chip.on');
+    if (!bar || !activeChip) return;
+    const targetLeft = activeChip.offsetLeft - (bar.clientWidth - activeChip.offsetWidth) / 2;
+    const maxScroll = Math.max(0, bar.scrollWidth - bar.clientWidth);
+    bar.scrollTo({ left: Math.max(0, Math.min(targetLeft, maxScroll)), behavior: smooth ? 'smooth' : 'auto' });
+  };
+  requestAnimationFrame(() => { run(); setTimeout(run, 60); });
+}
+
+const itemName = i => (S.lang === 'th' && i.name_th) ? i.name_th : i.name;
+const itemSub = i => S.lang === 'th' ? i.name : (i.name_th || '');
+
+function render() {
+  const d = S.data || { status: 'open', orders: [] };
+  const billing = d.status === 'bill_requested';
+  const L = lblStatus();
+  const cnt = Object.values(S.cart).reduce((a, b) => a + b, 0);
+  const ctot = Object.entries(S.cart).reduce((a, [id, q]) => a + q * S.menu.find(m => m.id == id).price, 0);
+  const pushGranted = ('Notification' in window) && Notification.permission === 'granted';
+
+  let h = `<div class="wrap">
+  <div class="header-bar">
+    <div>
+      <div class="header-title">🍽 ${esc(S.branch)}</div>
+      <div class="header-sub">${esc(t('table'))} ${esc(S.table)}</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px">
+      <button class="btn g sm" onclick="enableNotiAndSound()">${pushGranted ? esc(t('testBtn')) : esc(t('allowBtn'))}</button>
+      <span class="badge ${billing ? 'b' : 'r'}">${esc(billing ? t('billRequested') : t('active'))}</span>
+    </div>
+  </div>
+  ${langBarHtml()}
+  <div class="seg-tabs">
+    <button class="seg-btn ${S.tab == 'menu' ? 'on' : ''}" onclick="go('menu')">${esc(t('menu'))}</button>
+    <button id="my-orders-tab" class="seg-btn ${S.tab == 'orders' ? 'on' : ''}" onclick="go('orders')">${esc(t('myOrders'))} (${d.orders.length})</button>
+  </div>`;
+
+  if (S.tab == 'menu') {
+    if (billing) h += `<div class="card" style="border-color:var(--ac)"><b>${esc(t('billPausedTitle'))}</b><div class="mu">${esc(t('billPausedSub'))}</div></div>`;
+    h += `<div class="chips"><button class="chip ${S.cat === 0 ? 'on' : ''}" onclick="setCat(0)">${esc(t('all'))}</button>${S.cats.map(c => `<button class="chip ${S.cat === c.id ? 'on' : ''}" onclick="setCat(${c.id})">${esc(c.name)}</button>`).join('')}</div>`;
+    S.cats.filter(c => S.cat === 0 || S.cat === c.id).forEach((c, ci) => {
+      const em = EM[(c.sort || ci + 1) - 1] || '🍽';
+      const its = S.menu.filter(m => m.category_id === c.id); if (!its.length) return;
+      h += `<h2>${em} ${esc(c.name)}</h2><div class="grid">${its.map(i => {
+        const q = S.cart[i.id] || 0;
+        return `<div class="it" data-item-id="${i.id}">
+          <div class="tile">${i.image_url ? `<img src="${esc(i.image_url)}" alt="">` : em}</div>
+          <div class="bd">
+            <div class="it-name">${esc(itemName(i))}</div>
+            <div class="it-th">${esc(itemSub(i))}</div>
+            <div class="it-foot">
+              <div class="pr">${money(i.price)}</div>
+              ${billing ? '' : (q
+                ? `<div class="qty"><button onclick="chg(${i.id},-1,this)">−</button><b>${q}</b><button onclick="chg(${i.id},1,this)">+</button></div>`
+                : `<button class="btn sm w" onclick="chg(${i.id},1,this)">${esc(t('add'))}</button>`)}
+            </div>
+          </div>
+        </div>`;
+      }).join('')}</div>`;
+    });
+    if (cnt && !billing) h += `<div class="bar"><button class="btn" onclick="sheet(true)"><span>${esc(t('viewCart'))} · ${cnt}</span><span>${money(ctot)}</span></button></div>`;
+  } else {
+    if (billing) h += `<div class="card" style="text-align:center">${lottieBox(LOTTIE.bill, 96, '🧾')}<b>${esc(t('billRequested'))}</b><div class="mu" style="margin-top:4px">${esc(t('billWaitSub'))}</div></div>`;
+    if (!d.orders.length) h += `<div class="card" style="text-align:center;padding:24px">${lottieBox(LOTTIE.cooking, 96, '🍳')}<p class="mu">${esc(t('noOrdersYet'))}</p></div>`;
+    let sum = 0;
+    d.orders.forEach(o => {
+      const isServing = o.status === 'serving';
+      const animUrl = isServing ? LOTTIE.serving : LOTTIE.cooking;
+      h += `<div class="card">
+        <div class="order-head">
+          <b>#${o.id}</b>
+          <div class="order-status-pill">
+            <div class="order-lottie-mini ${isServing ? 'serving' : ''}">${lottieMini(animUrl, 30, isServing ? '🍽️' : '🍳')}</div>
+            <span class="badge ${isServing ? 'r' : ''}" style="background:transparent;padding:0">${esc(L[o.status] || o.status)}</span>
+          </div>
+        </div>
+        ${(o.items || []).map(x => { sum += x.price * x.qty; return `<div class="row"><span><b class="pr">${x.qty}x</b> ${esc(x.name)}</span><span>${money(x.price * x.qty)}</span></div>`; }).join('')}
+      </div>`;
+    });
+    if (d.orders.length) h += `<div class="card row"><b>${esc(t('grandTotal'))}</b><span class="tot">${money(sum)}</span></div>`;
+    if (d.orders.length && !billing) h += `<button class="btn w" onclick="bill()">${esc(t('callBill'))}</button>`;
+  }
+  h += '</div>';
+
+  if (S.sheet) {
+    const ent = Object.entries(S.cart).map(([id, q]) => [S.menu.find(m => m.id == id), q]);
+    h += `<div class="sheet" onclick="if(event.target===this)sheet(false)"><div>
+      <div class="row" style="margin-bottom:8px"><h1 style="margin:0">${esc(t('yourCart'))}</h1><button class="btn g sm" onclick="sheet(false)">${esc(t('close'))}</button></div>
+      ${ent.map(([i, q]) => `<div class="row" style="padding:10px 0;border-bottom:1px solid var(--ln)">
+        <div style="flex:1;min-width:0;padding-right:8px"><b>${esc(itemName(i))}</b><br><span class="mu">${money(i.price)}</span></div>
+        <div class="qty" style="width:105px"><button onclick="chg(${i.id},-1,this)">−</button><b>${q}</b><button onclick="chg(${i.id},1,this)">+</button></div>
+      </div>`).join('')}
+      <div class="row" style="margin-top:12px"><b>${esc(t('total'))}</b><span class="tot">${money(ctot)}</span></div>
+      ${S.err ? `<div class="err">${esc(S.err)}</div>` : ''}
+      <button class="btn w" style="margin-top:12px;padding:13px" onclick="place()">${esc(t('placeOrder'))}</button>
+    </div></div>`;
+  }
+  view(h);
+  if (S.tab === 'menu') centerActiveChip(true);
+}
+
+function go(tb) { getAudioCtx(); S.tab = tb; render(); }
+function setCat(c) { getAudioCtx(); S.cat = c; render(); centerActiveChip(true); }
+function sheet(v) { getAudioCtx(); S.sheet = v; S.err = ''; render(); }
+
+function chg(id, n, btnEl) {
+  getAudioCtx();
+  const item = S.menu.find(m => m.id == id);
+  const cat = S.cats.find(c => c.id == item?.category_id);
+  const em = EM[((cat?.sort || 1) - 1)] || '🍽️';
+  const cardTile = btnEl?.closest('.it')?.querySelector('.tile') || btnEl;
+
+  S.cart[id] = (S.cart[id] || 0) + n;
+  if (S.cart[id] <= 0) {
+    delete S.cart[id];
+  } else if (n > 0 && item) {
+    flyToMyOrders(cardTile, item, em);
+    showItemToast({
+      name: itemName(item), price: item.price, img: item.image_url, emoji: em,
+      sub: `${t('addedSub')} (${S.cart[id]}x)`
+    });
+  }
+  if (!Object.keys(S.cart).length) S.sheet = false;
+  render();
+}
+
+async function place() {
+  getAudioCtx();
+  const entries = Object.entries(S.cart).map(([id, qty]) => {
+    const m = S.menu.find(x => x.id == id);
+    return { id: +id, qty, name: itemName(m), price: m.price };
+  });
+  if (!entries.length) return;
+  const total = entries.reduce((a, b) => a + b.price * b.qty, 0);
+
+  const ok = await showConfirmModal({
+    title: t('confirmOrderTitle'),
+    text: `${t('table')} ${S.table} · ${entries.length}`,
+    lottieUrl: LOTTIE.question, fallbackEmoji: '🛎️',
+    items: entries, total, okText: t('confirmOrderBtn')
+  });
+  if (!ok) return;
+
+  try {
+    const items = entries.map(e => ({ id: e.id, qty: e.qty }));
+    const { error } = await withTimeout(sb.rpc('place_order', { p_session: S.tok, p_items: items }), 8000, 'Order timed out');
+    if (error) throw error;
+  } catch (e) {
+    S.err = t('orderFailedSub');
+    showItemToast({ name: t('orderFailed'), sub: t('orderFailedSub'), emoji: '⚠️', error: true });
+    return render();
+  }
+  S.cart = {}; S.sheet = false; S.tab = 'orders'; S.err = ''; last = '';
+  render();
+  await showConfirmModal({
+    title: t('orderSentTitle'), text: t('orderSentSub'),
+    lottieUrl: LOTTIE.cooking, fallbackEmoji: '🍳', okText: t('ok'), showCancel: false
+  });
+  poll();
+}
+
+async function bill() {
+  getAudioCtx();
+  const ok = await showConfirmModal({
+    title: t('callBillTitle'), text: t('callBillSub'),
+    lottieUrl: LOTTIE.bill, fallbackEmoji: '🧾', okText: t('callBillBtn')
+  });
+  if (!ok) return;
+  try {
+    const { error } = await withTimeout(sb.rpc('request_bill', { p_session: S.tok }), 8000, 'Request timed out');
+    if (error) throw error;
+  } catch (e) {
+    showItemToast({ name: t('orderFailed'), sub: t('orderFailedSub'), emoji: '⚠️', error: true });
+    return;
+  }
+  last = ''; poll();
+  showItemToast({ name: t('billSentToast'), sub: t('billSentSub'), emoji: '🧾' });
+}
+
+init();
+</script></body></html>
