@@ -12,9 +12,12 @@
 <script src="https://unpkg.com/@dotlottie/player-component@2.7.12/dist/dotlottie-player.js"></script>
 <script src="config.js"></script>
 <style>
-  .lang-wrap{display:flex;align-items:center;justify-content:center;gap:6px;margin:6px 0 12px}
-  .lang-flag{font-size:18px;line-height:1}
-  .lang-select{padding:6px 10px;border-radius:10px;border:1px solid var(--ln);background:var(--card,#181c26);color:inherit;font-size:13px;font-weight:600;cursor:pointer}
+  .hd{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 12px}
+  .hd-title{font-size:20px;font-weight:800;line-height:1.2}
+  .hd-sub{font-size:13px;color:var(--mu);margin-top:2px}
+  .lang-select{padding:7px 10px;border-radius:10px;border:1px solid var(--ln);background:var(--card);color:inherit;font-size:13px;font-weight:600;cursor:pointer;max-width:150px}
+  .act-row{display:flex;gap:8px;margin-bottom:12px}
+  .act-row .btn{flex:1;justify-content:center}
   .chips {
     justify-content: center;
     flex-wrap: wrap;
@@ -289,8 +292,7 @@ function setLang(code) {
   render();
 }
 function langBarHtml() {
-  const cur = LANGS.find(l => l.code === LANG) || LANGS[0];
-  return `<div class="lang-wrap"><span class="lang-flag">${cur.flag}</span><select class="lang-select" onchange="setLang(this.value)">${LANGS.map(l => `<option value="${l.code}" ${LANG === l.code ? 'selected' : ''}>${l.flag} ${esc(l.label)}</option>`).join('')}</select></div>`;
+  return `<select class="lang-select" aria-label="Language" onchange="setLang(this.value)">${LANGS.map(l => `<option value="${l.code}" ${LANG === l.code ? 'selected' : ''}>${l.flag} ${esc(l.label)}</option>`).join('')}</select>`;
 }
 
 let S = null, cats = [], menu = [], cart = [], tab = 'menu', cat = 0, pollTimer = null, cartOpen = false;
@@ -479,13 +481,14 @@ function render() {
   const isBillRequested = S.status === 'bill_requested';
   if (isBillRequested) cartOpen = false;
   const notiGranted = ('Notification' in window) && Notification.permission === 'granted';
-  const topBar = `<div class="top"><b>${esc(S.branch)}</b><button type="button" class="btn g sm" onclick="enableCustomerNoti()">${notiGranted ? '🔔 ' : ''}${esc(t('notiBtn'))}</button><span class="badge ${isBillRequested ? 'b' : 'r'}">${isBillRequested ? esc(t('billRequestedBannerTitle')) : 'Active'}</span></div>`;
-  const headerCard = `<div class="header-bar"><div><div class="header-title">🍽 ${esc(S.branch)}</div><div class="header-sub">${esc(t('table'))} ${esc(S.table)}</div></div><div style="display:flex;align-items:center;gap:6px"><button type="button" class="btn g sm" ${callCooldownUntil > Date.now() ? 'disabled' : ''} onclick="callStaff()">${callCooldownUntil > Date.now() ? '✓ ' + esc(t('callStaffWait')) : '🔔 ' + esc(t('callStaff'))}</button><span class="badge ${isBillRequested ? 'b' : 'r'}">${isBillRequested ? esc(t('billRequestedBannerTitle')) : 'Open'}</span></div></div>`;
+  const cooling = callCooldownUntil > Date.now();
+  const header = `<div class="hd"><div><div class="hd-title">🍽 ${esc(S.branch)}</div><div class="hd-sub">${esc(t('table'))} ${esc(S.table)}</div></div>${langBarHtml()}</div>
+  <div class="act-row"><button type="button" class="btn g sm" onclick="enableCustomerNoti()">🔔 ${esc(t('notiBtn'))}</button><button type="button" class="btn g sm" ${cooling ? 'disabled' : ''} onclick="callStaff()">${cooling ? '✓ ' + esc(t('callStaffWait')) : '🛎 ' + esc(t('callStaff'))}</button></div>`;
   const segTabs = `<div class="seg-tabs"><button type="button" class="seg-btn ${tab === 'menu' ? 'on' : ''}" onclick="tab='menu';render()">${esc(t('menu'))}</button><button type="button" class="seg-btn ${tab === 'orders' ? 'on' : ''}" onclick="tab='orders';render()">${esc(t('myOrders'))} (${S.orders.length})</button></div>`;
   const billBanner = isBillRequested
     ? `<div class="bill-alert"><b>🧾 ${esc(t('billRequestedBannerTitle'))}</b><div class="mu">${esc(t('billRequestedBannerText'))}</div></div>`
     : '';
-  $('#app').innerHTML = topBar + `<div class="wrap">` + headerCard + langBarHtml() + segTabs + billBanner + (tab === 'menu' ? menuHtml() : ordersHtml()) + `</div>`;
+  $('#app').innerHTML = `<div class="wrap">` + header + segTabs + billBanner + (tab === 'menu' ? menuHtml() : ordersHtml()) + `</div>`;
   renderCartDrawer();
 }
 
