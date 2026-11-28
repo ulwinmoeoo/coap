@@ -10,10 +10,8 @@
 .lang-row{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
 .lang-chip{padding:5px 10px;border-radius:999px;border:1px solid var(--ln);background:var(--card,#181c26);color:inherit;font-size:12px;font-weight:600;cursor:pointer}
 .lang-chip.on{background:var(--ac,#ff7a00);color:#fff;border-color:transparent}
-.note-box{margin-top:10px}
-.note-lbl{display:block;font-size:13px;font-weight:600;margin-bottom:4px;color:var(--mu)}
-.note-ta{width:100%;min-height:66px;padding:10px;border:1px solid var(--ln);border-radius:10px;background:var(--card);color:inherit;font:inherit;resize:vertical}
-.ord-note{margin-top:6px;padding:7px 10px;border-radius:8px;background:var(--tile);color:var(--tx);font-size:13px}
+.item-note-in{width:100%;margin-top:8px;padding:8px 10px;border:1px solid var(--ln);border-radius:9px;background:var(--bg);color:inherit;font-size:13px}
+.item-note-tag{display:block;font-size:12px;color:var(--mu);margin-top:2px}
 </style>
 </head><body>
 <div id="toast-box"></div>
@@ -65,8 +63,7 @@ const I18N = {
     grandTotal: 'Grand Total',
     callBill: '🧾 Call for the bill',
     yourCart: 'Your cart',
-    noteLabel: 'Order note (optional)',
-    notePlaceholder: 'e.g. less spicy, extra ice...',
+    notePlaceholder: 'Note for this dish (optional)...',
     close: '✕ Close',
     total: 'Total',
     placeOrder: 'Place order 🚀',
@@ -116,8 +113,7 @@ const I18N = {
     grandTotal: 'ยอดรวมทั้งหมด',
     callBill: '🧾 เรียกเช็กบิล',
     yourCart: 'ตะกร้าของคุณ',
-    noteLabel: 'หมายเหตุ (ไม่บังคับ)',
-    notePlaceholder: 'เช่น เผ็ดน้อย น้ำแข็งเยอะ...',
+    notePlaceholder: 'หมายเหตุสำหรับเมนูนี้ (ไม่บังคับ)...',
     close: '✕ ปิด',
     total: 'รวม',
     placeOrder: 'ยืนยันสั่งอาหาร 🚀',
@@ -167,8 +163,7 @@ const I18N = {
     grandTotal: 'စုစုပေါင်း ကျသင့်ငွေ',
     callBill: '🧾 ဘေလ် တောင်းမည်',
     yourCart: 'သင့် ခြင်းတောင်း',
-    noteLabel: 'Note (မထည့်လည်း ရသည်)',
-    notePlaceholder: 'ဥပမာ အစပ်လျော့ပေးပါ။ ရေခဲများများ',
+    notePlaceholder: 'ဒီဟင်းအတွက် note (မထည့်လည်း ရသည်) - ဥပမာ အစပ်လျော့ပေးပါ။ ရေခဲများများ',
     close: '✕ ပိတ်မည်',
     total: 'စုစုပေါင်း',
     placeOrder: 'အမှာတင်မည် 🚀',
@@ -218,8 +213,7 @@ const I18N = {
     grandTotal: 'Итого к оплате',
     callBill: '🧾 Позвать для счёта',
     yourCart: 'Ваш заказ',
-    noteLabel: 'Примечание (необязательно)',
-    notePlaceholder: 'напр. меньше острого, больше льда',
+    notePlaceholder: 'Примечание к блюду (необязательно)...',
     close: '✕ Закрыть',
     total: 'Итого',
     placeOrder: 'Оформить заказ 🚀',
@@ -251,7 +245,7 @@ try {
   if (l && I18N[l]) savedLang = l;
 } catch (e) {}
 
-const S = {tok:null, branch:'', table:'', menu:[], cats:[], cart:{}, note:'', cat:0, tab:'menu', data:null, sheet:false, err:'', lang:savedLang};
+const S = {tok:null, branch:'', table:'', menu:[], cats:[], cart:{}, notes:{}, cat:0, tab:'menu', data:null, sheet:false, err:'', lang:savedLang};
 const t = k => (I18N[S.lang] && I18N[S.lang][k]) || I18N.en[k] || k;
 const lblStatus = () => ({ new: t('stNew'), cooking: t('stCooking'), serving: t('stServing') });
 const view = h => { const el = $('#app'); if (el) el.innerHTML = h; };
@@ -445,13 +439,12 @@ function showItemToast({ name, price, img, emoji = '🍽️', sub = '', error = 
   setTimeout(() => { el.classList.add('hide'); setTimeout(() => el.remove(), 280); }, 2600);
 }
 
-function showConfirmModal({ title, text, noteText = '', lottieUrl, fallbackEmoji = '❓', items = [], total, okText = 'Confirm', showCancel = true }) {
+function showConfirmModal({ title, text, lottieUrl, fallbackEmoji = '❓', items = [], total, okText = 'Confirm', showCancel = true }) {
   return new Promise(resolve => {
     const root = $('#modal-root');
     const summaryHtml = items.length ? `
       <div class="summary-box">
-        ${items.map(x => `<div class="summary-item"><span>${esc(x.qty)}x ${esc(x.name)}</span><b>${money(x.price * x.qty)}</b></div>`).join('')}
-        ${noteText ? `<div class="ord-note">📝 ${esc(noteText)}</div>` : ''}
+        ${items.map(x => `<div class="summary-item"><div><span>${esc(x.qty)}x ${esc(x.name)}</span>${x.note ? `<span class="item-note-tag">📝 ${esc(x.note)}</span>` : ''}</div><b>${money(x.price * x.qty)}</b></div>`).join('')}
         ${total !== undefined ? `<div class="summary-total"><span class="mu">${esc(t('total'))}</span><span class="tot">${money(total)}</span></div>` : ''}
       </div>` : '';
     root.innerHTML = `<div class="modal-backdrop" id="m-bg">
@@ -564,10 +557,14 @@ function centerActiveChip(smooth = true) {
 const itemName = i => (S.lang === 'th' && i.name_th) ? i.name_th : i.name;
 const itemSub = i => S.lang === 'th' ? i.name : (i.name_th || '');
 
+function syncCartNotesFromDom() {
+  document.querySelectorAll('[data-item-note]').forEach(el => {
+    S.notes[el.dataset.itemNote] = el.value;
+  });
+}
+
 function render() {
-  if (S.sheet && $('#cart-note-input')) {
-    S.note = $('#cart-note-input').value;
-  }
+  if (S.sheet) syncCartNotesFromDom();
   const d = S.data || { status: 'open', orders: [] };
   const billing = d.status === 'bill_requested';
   const L = lblStatus();
@@ -631,8 +628,7 @@ function render() {
             <span class="badge ${isServing ? 'r' : ''}" style="background:transparent;padding:0">${esc(L[o.status] || o.status)}</span>
           </div>
         </div>
-        ${(o.items || []).map(x => { sum += x.price * x.qty; return `<div class="row"><span><b class="pr">${x.qty}x</b> ${esc(x.name)}</span><span>${money(x.price * x.qty)}</span></div>`; }).join('')}
-        ${o.note ? `<div class="ord-note">📝 ${esc(o.note)}</div>` : ''}
+        ${(o.items || []).map(x => { sum += x.price * x.qty; return `<div class="row" style="align-items:flex-start"><div><span><b class="pr">${x.qty}x</b> ${esc(x.name)}</span>${x.note ? `<span class="item-note-tag">📝 ${esc(x.note)}</span>` : ''}</div><span>${money(x.price * x.qty)}</span></div>`; }).join('')}
       </div>`;
     });
     if (d.orders.length) h += `<div class="card row"><b>${esc(t('grandTotal'))}</b><span class="tot">${money(sum)}</span></div>`;
@@ -644,14 +640,13 @@ function render() {
     const ent = Object.entries(S.cart).map(([id, q]) => [S.menu.find(m => m.id == id), q]);
     h += `<div class="sheet" onclick="if(event.target===this)sheet(false)"><div>
       <div class="row" style="margin-bottom:8px"><h1 style="margin:0">${esc(t('yourCart'))}</h1><button class="btn g sm" onclick="sheet(false)">${esc(t('close'))}</button></div>
-      ${ent.map(([i, q]) => `<div class="row" style="padding:10px 0;border-bottom:1px solid var(--ln)">
-        <div style="flex:1;min-width:0;padding-right:8px"><b>${esc(itemName(i))}</b><br><span class="mu">${money(i.price)}</span></div>
-        <div class="qty" style="width:105px"><button onclick="chg(${i.id},-1,this)">−</button><b>${q}</b><button onclick="chg(${i.id},1,this)">+</button></div>
+      ${ent.map(([i, q]) => `<div style="padding:10px 0;border-bottom:1px solid var(--ln)">
+        <div class="row">
+          <div style="flex:1;min-width:0;padding-right:8px"><b>${esc(itemName(i))}</b><br><span class="mu">${money(i.price)}</span></div>
+          <div class="qty" style="width:105px"><button onclick="chg(${i.id},-1,this)">−</button><b>${q}</b><button onclick="chg(${i.id},1,this)">+</button></div>
+        </div>
+        <input type="text" class="item-note-in" data-item-note="${i.id}" maxlength="200" placeholder="${esc(t('notePlaceholder'))}" value="${esc(S.notes[i.id] || '')}" oninput="S.notes[${i.id}]=this.value">
       </div>`).join('')}
-      <div class="note-box">
-        <label class="note-lbl" for="cart-note-input">📝 ${esc(t('noteLabel'))}</label>
-        <textarea id="cart-note-input" class="note-ta" maxlength="300" placeholder="${esc(t('notePlaceholder'))}" oninput="S.note=this.value">${esc(S.note)}</textarea>
-      </div>
       <div class="row" style="margin-top:12px"><b>${esc(t('total'))}</b><span class="tot">${money(ctot)}</span></div>
       ${S.err ? `<div class="err">${esc(S.err)}</div>` : ''}
       <button class="btn w" style="margin-top:12px;padding:13px" onclick="place()">${esc(t('placeOrder'))}</button>
@@ -665,13 +660,13 @@ function go(tb) { getAudioCtx(); S.tab = tb; render(); }
 function setCat(c) { getAudioCtx(); S.cat = c; render(); centerActiveChip(true); }
 function sheet(v) {
   getAudioCtx();
-  if (!v && $('#cart-note-input')) S.note = $('#cart-note-input').value;
+  if (!v) syncCartNotesFromDom();
   S.sheet = v; S.err = ''; render();
 }
 
 function chg(id, n, btnEl) {
   getAudioCtx();
-  if (S.sheet && $('#cart-note-input')) S.note = $('#cart-note-input').value;
+  if (S.sheet) syncCartNotesFromDom();
   const item = S.menu.find(m => m.id == id);
   const cat = S.cats.find(c => c.id == item?.category_id);
   const em = EM[((cat?.sort || 1) - 1)] || '🍽️';
@@ -680,6 +675,7 @@ function chg(id, n, btnEl) {
   S.cart[id] = (S.cart[id] || 0) + n;
   if (S.cart[id] <= 0) {
     delete S.cart[id];
+    delete S.notes[id];
   } else if (n > 0 && item) {
     flyToMyOrders(cardTile, item, em);
     showItemToast({
@@ -687,17 +683,17 @@ function chg(id, n, btnEl) {
       sub: `${t('addedSub')} (${S.cart[id]}x)`
     });
   }
-  if (!Object.keys(S.cart).length) { S.sheet = false; S.note = ''; }
+  if (!Object.keys(S.cart).length) { S.sheet = false; S.notes = {}; }
   render();
 }
 
 async function place() {
   getAudioCtx();
-  if ($('#cart-note-input')) S.note = $('#cart-note-input').value;
-  const noteVal = (S.note || '').trim();
+  syncCartNotesFromDom();
   const entries = Object.entries(S.cart).map(([id, qty]) => {
     const m = S.menu.find(x => x.id == id);
-    return { id: +id, qty, name: itemName(m), price: m.price };
+    const note = (S.notes[id] || '').trim();
+    return { id: +id, qty, name: itemName(m), price: m.price, note };
   });
   if (!entries.length) return;
   const total = entries.reduce((a, b) => a + b.price * b.qty, 0);
@@ -705,33 +701,21 @@ async function place() {
   const ok = await showConfirmModal({
     title: t('confirmOrderTitle'),
     text: `${t('table')} ${S.table} · ${entries.length}`,
-    noteText: noteVal,
     lottieUrl: LOTTIE.question, fallbackEmoji: '🛎️',
     items: entries, total, okText: t('confirmOrderBtn')
   });
   if (!ok) return;
 
   try {
-    const items = entries.map(e => ({ id: e.id, qty: e.qty }));
-    let res = await withTimeout(
-      sb.rpc('place_order', { p_session: S.tok, p_items: items, p_note: noteVal || null }),
-      8000,
-      'Order timed out'
-    );
-    if (res.error && !noteVal) {
-      res = await withTimeout(
-        sb.rpc('place_order', { p_session: S.tok, p_items: items }),
-        8000,
-        'Order timed out'
-      );
-    }
-    if (res.error) throw res.error;
+    const items = entries.map(e => ({ id: e.id, qty: e.qty, note: e.note || null }));
+    const { error } = await withTimeout(sb.rpc('place_order', { p_session: S.tok, p_items: items }), 8000, 'Order timed out');
+    if (error) throw error;
   } catch (e) {
-    S.err = e?.message || t('orderFailedSub');
-    showItemToast({ name: t('orderFailed'), sub: S.err, emoji: '⚠️', error: true });
+    S.err = t('orderFailedSub');
+    showItemToast({ name: t('orderFailed'), sub: t('orderFailedSub'), emoji: '⚠️', error: true });
     return render();
   }
-  S.cart = {}; S.note = ''; S.sheet = false; S.tab = 'orders'; S.err = ''; last = '';
+  S.cart = {}; S.notes = {}; S.sheet = false; S.tab = 'orders'; S.err = ''; last = '';
   render();
   await showConfirmModal({
     title: t('orderSentTitle'), text: t('orderSentSub'),
