@@ -312,6 +312,7 @@ function orderTypeLabel(type) {
   return type === 'take_away' ? t('takeAway') : t('dineIn');
 }
 
+const CHIME_BOOST = 3.0;   // loudness: 1.8 = loud, 3 = very loud
 let custCtx = null, custBus = null;
 function unlockAudio() {
   try {
@@ -327,24 +328,25 @@ function playCustomerChime(type = 'serving') {
     unlockAudio();
     const ctx = custCtx; if (!ctx) return;
     if (!custBus) {
-      const comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = -18; comp.knee.value = 10; comp.ratio.value = 6; comp.attack.value = 0.002; comp.release.value = 0.15;
-      const boost = ctx.createGain(); boost.gain.value = 1.8;
-      comp.connect(boost); boost.connect(ctx.destination); custBus = comp;
+      const boost = ctx.createGain(); boost.gain.value = CHIME_BOOST;
+      const lim = ctx.createDynamicsCompressor();
+      lim.threshold.value = -4; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.08;
+      boost.connect(lim); lim.connect(ctx.destination); custBus = boost;
     }
-    const notes = type === 'serving' ? [659.25, 880, 1174.66, 1318.5] : [784, 1046.5];
-    const rounds = type === 'serving' ? [0, 1.0] : [0];
+    const notes = type === 'serving' ? [1318.5, 1760, 2349.3, 2637] : [1568, 2093];
+    const rounds = type === 'serving' ? [0, 1.0, 2.0] : [0, 0.7];
     rounds.forEach(base => notes.forEach((freq, idx) => {
       const osc = ctx.createOscillator(), gain = ctx.createGain();
       osc.type = 'triangle'; osc.frequency.value = freq;
       const start = ctx.currentTime + base + idx * 0.16;
       gain.gain.setValueAtTime(0.001, start);
-      gain.gain.linearRampToValueAtTime(0.8, start + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.34);
+      gain.gain.linearRampToValueAtTime(1, start + 0.01);
+      gain.gain.setValueAtTime(1, start + 0.18);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.36);
       osc.connect(gain); gain.connect(custBus);
-      osc.start(start); osc.stop(start + 0.36);
+      osc.start(start); osc.stop(start + 0.38);
     }));
-    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    if (navigator.vibrate) navigator.vibrate([250, 100, 250, 100, 250]);
   } catch (e) {}
 }
 

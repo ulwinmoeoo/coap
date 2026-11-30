@@ -66,40 +66,43 @@ function getAudioCtx() {
   if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
   return audioCtx;
 }
+const ALERT_BOOST = 3.2;   // loudness: 1.8 = loud, 3.2 = very loud, 4+ = maximum (may distort)
 let audioBus = null;
 function getBus(ctx) {
   if (audioBus && audioBus.ctx === ctx) return audioBus.node;
-  const comp = ctx.createDynamicsCompressor();      // keeps loud sounds from distorting
-  comp.threshold.value = -18; comp.knee.value = 10; comp.ratio.value = 6;
-  comp.attack.value = 0.002; comp.release.value = 0.15;
-  const boost = ctx.createGain(); boost.gain.value = 1.8;   // extra loudness
-  comp.connect(boost); boost.connect(ctx.destination);
-  audioBus = { ctx, node: comp };
-  return comp;
+  const boost = ctx.createGain(); boost.gain.value = ALERT_BOOST;
+  const limiter = ctx.createDynamicsCompressor();   // hard limiter: loud but not broken
+  limiter.threshold.value = -4; limiter.knee.value = 0; limiter.ratio.value = 20;
+  limiter.attack.value = 0.001; limiter.release.value = 0.08;
+  boost.connect(limiter); limiter.connect(ctx.destination);
+  audioBus = { ctx, node: boost };
+  return boost;
 }
-function playTone(freq = 880, duration = 0.2, delay = 0, type = 'square', peak = 0.7) {
+function playTone(freq = 2093, duration = 0.2, delay = 0, type = 'square', peak = 1.0) {
   try {
     const ctx = getAudioCtx(); if (!ctx) return;
     const start = ctx.currentTime + delay, osc = ctx.createOscillator(), gain = ctx.createGain();
     osc.type = type; osc.frequency.setValueAtTime(freq, start);
     gain.gain.setValueAtTime(0.001, start);
-    gain.gain.linearRampToValueAtTime(peak, start + 0.01);
+    gain.gain.linearRampToValueAtTime(peak, start + 0.008);
+    gain.gain.setValueAtTime(peak, start + duration * 0.7);
     gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
     osc.connect(gain); gain.connect(getBus(ctx));
     osc.start(start); osc.stop(start + duration + 0.03);
   } catch (e) {}
 }
+// Phone speakers are loudest around 2-4 kHz, so these notes are high on purpose.
 function playAlertSound(kind = 'order') {
-  if (kind === 'bill') {            // urgent: rising 3 notes, twice
-    [0, 0.95].forEach(o => {
-      playTone(1046.5, 0.18, o, 'square', 0.75);
-      playTone(1318.5, 0.18, o + 0.2, 'square', 0.75);
-      playTone(1568, 0.38, o + 0.4, 'square', 0.8);
+  if (kind === 'bill') {            // urgent: rising 3 notes, 3 times
+    [0, 0.85, 1.7].forEach(o => {
+      playTone(2093, 0.2, o, 'square', 1);
+      playTone(2637, 0.2, o + 0.22, 'square', 1);
+      playTone(3136, 0.4, o + 0.44, 'square', 1);
     });
-  } else {                          // new order: ding-dong, twice
-    [0, 0.7].forEach(o => {
-      playTone(880, 0.2, o, 'square', 0.7);
-      playTone(1174.7, 0.36, o + 0.22, 'square', 0.7);
+  } else {                          // new order: ding-dong, 3 times
+    [0, 0.6, 1.2].forEach(o => {
+      playTone(2093, 0.18, o, 'square', 1);
+      playTone(2637, 0.34, o + 0.2, 'square', 1);
     });
   }
 }
