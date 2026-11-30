@@ -12,7 +12,8 @@
 .lang-flag{font-size:18px;line-height:1}
 .lang-select{padding:6px 10px;border-radius:10px;border:1px solid var(--ln);background:var(--card,#181c26);color:inherit;font-size:13px;font-weight:600;cursor:pointer}
 .dash-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:8px}
-.kpi-val{font-size:20px;font-weight:800;margin-top:2px;color:var(--ac,#ff7a00)}
+@media(max-width:640px){.dash-grid{grid-template-columns:1fr}}
+.kpi-val{font-size:22px;font-weight:800;margin-top:4px;color:var(--ac,#ff7a00)}
 .kpi-sub{font-size:12px;opacity:.75;margin-top:2px}
 .bar-row{display:flex;align-items:center;gap:8px;margin:7px 0;font-size:12px}
 .bar-lbl{min-width:62px;font-weight:600}
@@ -29,28 +30,6 @@
 .qr-card img{width:100%;max-width:220px;image-rendering:pixelated;display:block;margin:6px auto}
 .qr-sc{font-size:13px;font-weight:700}
 @media print{.qr-grid{grid-template-columns:repeat(3,1fr);gap:8px}.qr-card{break-inside:avoid}}
-
-/* ---- clean mobile layout ---- */
-.lang-flag{display:none}
-.lang-wrap{display:flex;justify-content:flex-end;margin:0}
-.center .lang-wrap{justify-content:center;margin-bottom:8px}
-.lang-select{max-width:128px;padding:7px 8px;font-size:12.5px}
-.top{gap:6px}
-.top b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
-.btn.icon{padding:8px 11px;font-size:15px;line-height:1}
-.seg-tabs.three{grid-template-columns:repeat(3,1fr)}
-.seg-tabs.four{grid-template-columns:repeat(4,1fr)}
-.seg-tabs .seg-btn{padding:9px 4px;font-size:12.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* chip rows: one scrollable line instead of wrapping */
-.chips{flex-wrap:nowrap!important;justify-content:flex-start!important;overflow-x:auto;gap:8px;padding:2px 2px 6px;margin:6px 0;scrollbar-width:none;-webkit-overflow-scrolling:touch}
-.chips::-webkit-scrollbar{display:none}
-.chips>*{flex:0 0 auto;white-space:nowrap;padding:7px 14px!important;font-size:13px!important}
-/* dashboard cards */
-.dash-grid{gap:10px}
-.dash-grid>.card{margin:0;padding:12px 14px;border-radius:16px;min-width:0}
-.dash-grid>.card .mu,.kpi-sub{font-size:12px}
-.dash-grid>:nth-child(n+5){grid-column:1/-1}
-.kpi-sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 </head><body>
 <div id="toast-box"></div>

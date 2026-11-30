@@ -66,45 +66,88 @@ function getAudioCtx() {
   if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
   return audioCtx;
 }
-function playTone(freq = 784, duration = 0.16, delay = 0, type = 'triangle', peak = 0.28) {
+let audioBus = null;
+function getBus(ctx) {
+  if (audioBus && audioBus.ctx === ctx) return audioBus.node;
+  const comp = ctx.createDynamicsCompressor();      // keeps loud sounds from distorting
+  comp.threshold.value = -18; comp.knee.value = 10; comp.ratio.value = 6;
+  comp.attack.value = 0.002; comp.release.value = 0.15;
+  const boost = ctx.createGain(); boost.gain.value = 1.8;   // extra loudness
+  comp.connect(boost); boost.connect(ctx.destination);
+  audioBus = { ctx, node: comp };
+  return comp;
+}
+function playTone(freq = 880, duration = 0.2, delay = 0, type = 'square', peak = 0.7) {
   try {
     const ctx = getAudioCtx(); if (!ctx) return;
     const start = ctx.currentTime + delay, osc = ctx.createOscillator(), gain = ctx.createGain();
     osc.type = type; osc.frequency.setValueAtTime(freq, start);
     gain.gain.setValueAtTime(0.001, start);
-    gain.gain.linearRampToValueAtTime(peak, start + 0.02);
+    gain.gain.linearRampToValueAtTime(peak, start + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
-    osc.connect(gain); gain.connect(ctx.destination);
+    osc.connect(gain); gain.connect(getBus(ctx));
     osc.start(start); osc.stop(start + duration + 0.03);
   } catch (e) {}
 }
 function playAlertSound(kind = 'order') {
-  if (kind === 'bill') {
-    playTone(987.77, 0.15, 0, 'sine', 0.32); playTone(1318.51, 0.16, 0.16, 'sine', 0.32); playTone(1567.98, 0.26, 0.33, 'triangle', 0.3);
-  } else {
-    playTone(659.25, 0.15, 0, 'triangle', 0.25); playTone(880, 0.22, 0.16, 'triangle', 0.25);
+  if (kind === 'bill') {            // urgent: rising 3 notes, twice
+    [0, 0.95].forEach(o => {
+      playTone(1046.5, 0.18, o, 'square', 0.75);
+      playTone(1318.5, 0.18, o + 0.2, 'square', 0.75);
+      playTone(1568, 0.38, o + 0.4, 'square', 0.8);
+    });
+  } else {                          // new order: ding-dong, twice
+    [0, 0.7].forEach(o => {
+      playTone(880, 0.2, o, 'square', 0.7);
+      playTone(1174.7, 0.36, o + 0.22, 'square', 0.7);
+    });
   }
 }
 document.addEventListener('pointerdown', () => { getAudioCtx(); }, { passive: true });
 
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+async function showSystemNotification(title, opts) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return false;
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await Promise.race([navigator.serviceWorker.ready, new Promise(r => setTimeout(() => r(null), 2500))]);
+      if (reg) { await reg.showNotification(title, opts); return true; }
+    }
+  } catch (e) {}
+  try { new Notification(title, opts); return true; } catch (e) {}
+  return false;
+}
 function sendWebPush(title, body, tag = 'staff-alert', soundKind = 'order') {
   playAlertSound(soundKind);
-  if (!('Notification' in window) || Notification.permission !== 'granted') return;
-  const opts = { body, tag, renotify: true, silent: false };
+  try { if (navigator.vibrate) navigator.vibrate(soundKind === 'bill' ? [250, 120, 250, 120, 250] : [200, 100, 200]); } catch (e) {}
+  showSystemNotification(title, { body, tag, renotify: true, vibrate: [200, 100, 200] });
+}
+
+let wakeLock = null;
+async function keepAwake() {
   try {
-    if (navigator.serviceWorker && navigator.serviceWorker.controller) {
-      navigator.serviceWorker.ready.then(reg => reg.showNotification(title, opts)).catch(() => new Notification(title, opts));
-    } else { new Notification(title, opts); }
+    if ('wakeLock' in navigator && document.visibilityState === 'visible') wakeLock = await navigator.wakeLock.request('screen');
   } catch (e) {}
 }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (ST.wake) keepAwake();
+  if (ME && typeof refresh === 'function') refresh();
+});
+
 async function enableNotiAndSound() {
   getAudioCtx(); playAlertSound('bill');
-  if (!('Notification' in window)) { showToast('In-App Alert Ready', 'Sound & toast alerts are active.'); return render(); }
+  ST.wake = true; keepAwake();
+  if (!('Notification' in window)) {
+    showToast('Sound alerts on', 'System notifications are not supported here (iPhone: Share → Add to Home Screen first).');
+    return render();
+  }
   if (Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (e) {} }
   if (Notification.permission === 'granted') {
-    sendWebPush('🔔 Staff Alerts Enabled', 'You will receive alerts for new orders, bills, cooking & serving.', 'staff-perm', 'order');
-    showToast('Push Enabled', 'Notifications & sound are active.');
-  } else showToast('Noti Permission Needed', 'Please allow notifications in browser settings.', true);
+    const ok = await showSystemNotification('🔔 Staff Alerts Enabled', { body: 'You will be alerted for new orders and bills.', tag: 'staff-perm', renotify: true });
+    showToast(ok ? 'Push enabled' : 'Sound + toast only', ok ? 'Keep this page open. Screen stays awake.' : 'System notification could not be shown on this browser.', !ok);
+  } else showToast('Notifications blocked', 'Allow notifications for this site in browser settings.', true);
   render();
 }
 
